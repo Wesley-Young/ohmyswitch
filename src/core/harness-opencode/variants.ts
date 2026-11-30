@@ -35,11 +35,15 @@ function budgets(
 }
 
 function claudeInfo(model: ModelInfo) {
-  const familyFirst = /(?:claude-)?(opus|sonnet|haiku|fable|mythos)-(\d+)(?:[.-](\d+))?/i.exec(model.id);
-  const versionFirst = /claude-(\d+)(?:[.-](\d+))?-(opus|sonnet|haiku|fable|mythos)/i.exec(model.id);
-  const family = (familyFirst?.[1] ?? versionFirst?.[3])?.toLowerCase();
-  const major = Number(familyFirst?.[2] ?? versionFirst?.[1]);
-  const minor = Number(familyFirst?.[3] ?? versionFirst?.[2] ?? 0);
+  const versionFirst = /claude-(\d{1,2})(?:[.-](\d{1,2}))?(?!\d)-(opus|sonnet|haiku|fable|mythos)(?![a-z])/i.exec(
+    model.id,
+  );
+  const familyFirst = /(?:claude-)?(opus|sonnet|haiku|fable|mythos)-(\d{1,2})(?!\d)(?:[.-](\d{1,2})(?!\d))?/i.exec(
+    model.id,
+  );
+  const family = (versionFirst ? versionFirst[3] : familyFirst?.[1])?.toLowerCase();
+  const major = Number(versionFirst ? versionFirst[1] : familyFirst?.[2]);
+  const minor = Number((versionFirst ? versionFirst[2] : familyFirst?.[3]) ?? 0);
   return {
     family,
     major,

@@ -230,9 +230,8 @@ export function dshReasoningEfforts(model: ModelInfo): Record<string, string | n
   if (model.reasoning !== true) return undefined;
   const options = model.reasoningOptions;
   const fixed = { high: 'high' };
-  if (!options || (options.length && options.every((option) => option.type === 'budget_tokens'))) {
-    return { off: null, ...Object.fromEntries(graded.map((level) => [level, level])) };
-  }
+  const defaults = { off: null, ...Object.fromEntries(graded.map((level) => [level, level])) };
+  if (!options) return defaults;
   const efforts = options.find((option) => option.type === 'effort')?.values;
   const hasToggle = options.some((option) => option.type === 'toggle');
   if (efforts) {
@@ -245,6 +244,7 @@ export function dshReasoningEfforts(model: ModelInfo): Record<string, string | n
         : {};
     return { ...off, ...Object.fromEntries(offered.map((level) => [level, level])) };
   }
+  if (options.some((option) => option.type === 'budget_tokens')) return defaults;
   if (hasToggle) return { off: null, ...fixed };
   return fixed;
 }

@@ -95,7 +95,7 @@ DSH 的档位是 `off minimal low medium high xhigh max`。`reasoningEfforts` �
 | 情况 | reasoningEfforts |
 |---|---|
 | `reasoning` 不为 `true` | 不写 |
-| `reasoningOptions` 未知，或只有 `budget_tokens` | `off`（无值）、`minimal`–`high`（同名），相当于 Pi 的默认档位 |
+| `reasoningOptions` 未知，或无 `effort` 但有 `budget_tokens` | `off`（无值）、`minimal`–`high`（同名），相当于 Pi 的默认档位 |
 | 有 `effort` | `minimal`–`max` 中在 E 里的档位（同名）。`off`：E 含 `none` 时为 `none`；否则有 `toggle` 时不写值；都没有时不提供。没有 `off` 以外的档位时按「不可调」处理 |
 | 只有 `toggle` | `off`（无值）、`high: high` |
 | 空数组（不可调） | `high: high` |
