@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { type Model, type ProviderModelOverride, parseOverrideTokens } from '@/lib/models';
+import { buildModelOverride, type Model, type ModelOverride } from '@/lib/models';
 
 export function ModelEditDialog({
   model,
@@ -23,12 +23,12 @@ export function ModelEditDialog({
   onSave,
 }: {
   model: Model | undefined;
-  override: ProviderModelOverride;
+  override: ModelOverride;
   open: boolean;
   pending: boolean;
   error?: string;
   onOpenChange: (open: boolean) => void;
-  onSave: (override: ProviderModelOverride) => void;
+  onSave: (override: ModelOverride) => void;
 }) {
   return (
     <Dialog
@@ -67,10 +67,10 @@ function ModelOverrideForm({
   onSave,
 }: {
   model: Model;
-  override: ProviderModelOverride;
+  override: ModelOverride;
   pending: boolean;
   error?: string;
-  onSave: (override: ProviderModelOverride) => void;
+  onSave: (override: ModelOverride) => void;
 }) {
   const [name, setName] = useState(override.name ?? '');
   const [context, setContext] = useState(override.contextWindow?.toString() ?? '');
@@ -88,19 +88,14 @@ function ModelOverrideForm({
           event.preventDefault();
           event.stopPropagation();
           if (pending) return;
-          const contextWindow = parseOverrideTokens(context);
-          const maxOutput = parseOverrideTokens(output);
-          if (Number.isNaN(contextWindow) || Number.isNaN(maxOutput)) {
-            setValidationError('上下文和最大输出须为正整数');
+          const result = buildModelOverride({ name, context, output });
+          if ('error' in result) {
+            setValidationError(result.error);
             return;
           }
           setValidationError('');
           // Saving an empty object removes all provider overrides for this model.
-          onSave({
-            ...(name.trim() ? { name: name.trim() } : {}),
-            ...(contextWindow === undefined ? {} : { contextWindow }),
-            ...(maxOutput === undefined ? {} : { maxOutput }),
-          });
+          onSave(result.override);
         }}
       >
         <fieldset disabled={pending} className="grid min-w-0 gap-3">

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { endpoints } from '#core/endpoints.ts';
 import { harnessId } from '#core/harnesses/types.ts';
-import { baseUrl, iconUrl, modelInfo, modelOverride, providerModelOverride, providerName } from '#core/provider.ts';
+import { baseUrl, compactModelOverride, iconUrl, modelInfo, modelOverride, providerName } from '#core/provider.ts';
 import { vendors } from '#core/vendors.ts';
 
 export const providerIdInput = z.object({ providerId: z.uuid() });
@@ -61,10 +61,16 @@ export const setModelsInput = providerIdInput.extend({
 });
 
 const modelId = z.string().min(1).max(256);
+const overrideModelId = z
+  .string()
+  .trim()
+  .min(1, { error: '请填写模型 ID' })
+  .max(256, { error: '模型 ID 最多 256 个字符' });
+const strictModelOverride = modelOverride.strict().transform(compactModelOverride);
 
 export const modelOverrideInput = z.object({
-  modelId,
-  override: modelOverride.refine((value) => Object.values(value).some((field) => field !== undefined), {
+  modelId: overrideModelId,
+  override: strictModelOverride.refine((value) => Object.keys(value).length > 0, {
     error: '请至少填写一项覆盖信息',
   }),
 });
@@ -74,7 +80,7 @@ export type ModelOverrideInput = z.infer<typeof modelOverrideInput>;
 /** Replace one model's provider overrides. An empty object restores inheritance for every field. */
 export const providerModelOverrideInput = providerIdInput.extend({
   modelId,
-  override: providerModelOverride.strict(),
+  override: strictModelOverride,
 });
 export type ProviderModelOverrideInput = z.infer<typeof providerModelOverrideInput>;
 

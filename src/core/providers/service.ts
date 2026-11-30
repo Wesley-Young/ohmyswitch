@@ -5,7 +5,13 @@ import type { HarnessFailure } from '#core/harnesses/service.ts';
 import type {} from '#core/http/service.ts';
 import type {} from '#core/icons/service.ts';
 import type {} from '#core/models-dev/service.ts';
-import { effectiveModel, type ModelInfo, type ModelOverride, type StoredProvider } from '#core/provider.ts';
+import {
+  compactModelOverride,
+  effectiveModel,
+  type ModelInfo,
+  type ModelOverride,
+  type StoredProvider,
+} from '#core/provider.ts';
 import type {} from '#core/store/service.ts';
 import { candidateId, groupImports, type ImportCandidate, uniqueName, withImportedModels } from './harness-import.ts';
 import { type CatalogSource, fetchModelCatalog } from './model-catalog.ts';
@@ -53,6 +59,32 @@ export interface ModelProgress {
   onStage?: (stage: ModelStage) => void;
 }
 
+/** Per-field update for an override: `undefined` keeps the stored value, `null` clears it. */
+export interface ModelOverridePatch {
+  name?: string | null;
+  contextWindow?: number | null;
+  maxOutput?: number | null;
+}
+
+export interface OverrideSyncResult {
+  affected: number;
+  failures: { providerId: string; providerName: string; harnessId: string; message: string }[];
+}
+
+function setRecordProperty<T>(target: Record<string, T>, key: string, value: T) {
+  Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+}
+
+function applyOverridePatch(current: ModelOverride | undefined, patch: ModelOverridePatch): ModelOverride {
+  const next: ModelOverride = { ...current };
+  for (const field of modelOverrideFields) {
+    const value = patch[field];
+    if (value === null) delete next[field];
+    else if (value !== undefined) (next as Record<string, unknown>)[field] = value;
+  }
+  return compactModelOverride(next);
+}
+
 const connectionOf = (source: CatalogSource) => JSON.stringify([source.baseUrl, source.endpoint, source.apiKey]);
 
 export class ProviderService extends Service {
@@ -89,14 +121,19 @@ export class ProviderService extends Service {
   /** The detail view of a provider, with its models. */
   get(providerId: string) {
     const provider = this.find(this.ctx.store.data.providers, providerId);
+    const globalModelOverrides: Record<string, ModelOverride> = {};
+    for (const model of provider.models) {
+      if (Object.hasOwn(this.ctx.store.data.modelOverrides, model.id)) {
+        setRecordProperty(globalModelOverrides, model.id, this.ctx.store.data.modelOverrides[model.id]);
+      }
+    }
     return {
       ...this.summary(provider),
       models: provider.models,
       modelOverrides: provider.modelOverrides,
-      globalModelOverrides: this.ctx.store.data.modelOverrides,
-      inheritedModels: provider.models.map((model) => effectiveModel(model, this.ctx.store.data.modelOverrides)),
+      globalModelOverrides,
       effectiveModels: provider.models.map((model) =>
-        effectiveModel(model, this.ctx.store.data.modelOverrides, provider.modelOverrides),
+        effectiveModel(model, globalModelOverrides, provider.modelOverrides),
       ),
       listedModels: provider.listedModels,
     };
@@ -106,20 +143,17 @@ export class ProviderService extends Service {
     return this.ctx.store.data.modelOverrides;
   }
 
-  async setModelOverride(input: ModelOverrideInput) {
+  async setModelOverride(input: ModelOverrideInput): Promise<OverrideSyncResult> {
+    const override = compactModelOverride(input.override);
+    if (!Object.keys(override).length) throw new AppError('bad_request', '请至少填写一项覆盖信息');
     const providers = await this.ctx.store.update((draft) => {
-      Object.defineProperty(draft.modelOverrides, input.modelId, {
-        value: input.override,
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
+      setRecordProperty(draft.modelOverrides, input.modelId, override);
       return draft.providers.filter((provider) => provider.models.some((model) => model.id === input.modelId));
     });
     return this.syncOverrideProviders(providers);
   }
 
-  async removeModelOverride(modelId: string) {
+  async removeModelOverride(modelId: string): Promise<OverrideSyncResult> {
     const providers = await this.ctx.store.update((draft) => {
       delete draft.modelOverrides[modelId];
       return draft.providers.filter((provider) => provider.models.some((model) => model.id === modelId));
@@ -129,25 +163,54 @@ export class ProviderService extends Service {
 
   /** Replace local overrides without touching the snapshot; {} restores inheritance. */
   setProviderModelOverride(input: ProviderModelOverrideInput) {
+    const override = compactModelOverride(input.override);
     return this.save(input.providerId, (provider) => {
-      const fields = Object.entries(input.override).filter(([, value]) => value !== undefined);
-      if (!fields.length) {
+      if (!Object.keys(override).length) {
         delete provider.modelOverrides[input.modelId];
         return;
       }
       if (!provider.models.some((model) => model.id === input.modelId))
         throw new AppError('not_found', '模型不存在或已移除');
-      Object.defineProperty(provider.modelOverrides, input.modelId, {
-        value: Object.fromEntries(fields),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
+      setRecordProperty(provider.modelOverrides, input.modelId, override);
     });
   }
 
-  private async syncOverrideProviders(providers: StoredProvider[]) {
-    const failures: { providerId: string; providerName: string; harnessId: string; message: string }[] = [];
+  /**
+   * Merge field-level changes onto the latest stored override inside `store.update`. When every field would be
+   * cleared, leaves the store untouched and reports `{ empty: true }` so the caller can guide deletion instead.
+   */
+  async patchModelOverride(input: {
+    providerId?: string;
+    modelId: string;
+    patch: ModelOverridePatch;
+  }): Promise<{ empty: true } | ({ empty: false } & OverrideSyncResult)> {
+    const providers = await this.ctx.store.update((draft) => {
+      if (input.providerId === undefined) {
+        const current = Object.hasOwn(draft.modelOverrides, input.modelId)
+          ? draft.modelOverrides[input.modelId]
+          : undefined;
+        const next = applyOverridePatch(current, input.patch);
+        if (!Object.keys(next).length) return undefined;
+        setRecordProperty(draft.modelOverrides, input.modelId, next);
+        return draft.providers.filter((provider) => provider.models.some((model) => model.id === input.modelId));
+      }
+      const provider = this.find(draft.providers, input.providerId);
+      if (!provider.models.some((model) => model.id === input.modelId))
+        throw new AppError('not_found', '模型不存在或已移除');
+      const current = Object.hasOwn(provider.modelOverrides, input.modelId)
+        ? provider.modelOverrides[input.modelId]
+        : undefined;
+      const next = applyOverridePatch(current, input.patch);
+      if (!Object.keys(next).length) return undefined;
+      setRecordProperty(provider.modelOverrides, input.modelId, next);
+      return [provider];
+    });
+    if (!providers) return { empty: true };
+    return { empty: false, ...(await this.syncOverrideProviders(providers)) };
+  }
+
+  private async syncOverrideProviders(providers: StoredProvider[]): Promise<OverrideSyncResult> {
+    const failures: OverrideSyncResult['failures'] = [];
     for (const provider of providers) {
       for (const failure of await this.ctx.harnesses.syncProvider(provider)) {
         failures.push({ providerId: provider.id, providerName: provider.name, ...failure });

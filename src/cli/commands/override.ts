@@ -1,9 +1,18 @@
 import { type Choice, command, group, type Scope, select, text } from '#cli/framework/command.ts';
 import { CliError, ParamError } from '#cli/framework/errors.ts';
+import type { Output } from '#cli/framework/output.ts';
 import { plural, shellQuote } from '#cli/framework/text.ts';
-import type { ModelOverride, ProviderModelOverride } from '#core/provider.ts';
-import { modelOverrideInput, providerModelOverrideInput } from '#core/providers/schemas.ts';
-import { formatTokens, modelChoice, type ProviderSummary, providerChoices } from './shared.ts';
+import type { ModelOverride } from '#core/provider.ts';
+import type { OverrideSyncResult } from '#core/providers/service.ts';
+import {
+  formatTokens,
+  type HarnessInfo,
+  harnessIndex,
+  modelChoice,
+  type ProviderSummary,
+  providerChoices,
+  refOf,
+} from './shared.ts';
 
 const chosen = (scope: Scope) => scope.values.provider as ProviderSummary | undefined;
 
@@ -68,8 +77,9 @@ async function settableModels(scope: Scope): Promise<Choice<string>[]> {
 }
 
 const modelId = (raw: string) => {
-  if (!raw.trim() || raw.length > 256) throw new ParamError('Model id must contain 1 to 256 characters.');
-  return raw;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 256) throw new ParamError('must contain 1 to 256 characters');
+  return trimmed;
 };
 
 /** An override field: unset leaves it as it is; an empty value, as null, clears it. */
@@ -80,18 +90,50 @@ const tokens = (summary: string, field: 'contextWindow' | 'maxOutput') =>
     details: 'An empty value clears it',
     initial: async (scope) => (await currentOverride(scope, scope.values.model as string))[field]?.toString(),
     parse: (raw): number | null => {
-      if (!raw.trim()) return null;
-      if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) < 1)
-        throw new ParamError('Must be a positive integer.');
-      return Number(raw);
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(Number(trimmed)) || Number(trimmed) < 1)
+        throw new ParamError('must be a positive integer');
+      return Number(trimmed);
     },
   });
+
+function formatResult(result: OverrideSyncResult, harnesses: ReadonlyMap<string, HarnessInfo>) {
+  return {
+    affected: result.affected,
+    failures: result.failures.map((failure) => ({
+      provider: { id: failure.providerId, name: failure.providerName },
+      ...refOf(failure.harnessId, harnesses),
+      message: failure.message,
+    })),
+  };
+}
+
+type FormattedResult = ReturnType<typeof formatResult>;
+
+function renderOutcome(
+  verb: 'Saved' | 'Removed',
+  result: FormattedResult,
+  out: Output,
+  scope: { provider?: ProviderSummary; model: string },
+) {
+  if (scope.provider) {
+    out.success(`${verb} override for "${scope.model}" on "${scope.provider.name}".`);
+  } else if (result.affected) {
+    out.success(`${verb} global override for "${scope.model}" (updated ${plural(result.affected, 'provider')}).`);
+  } else {
+    out.success(`${verb} global override for "${scope.model}".`);
+  }
+  for (const failure of result.failures) {
+    out.warn(`${failure.provider.name} / ${failure.name}: ${failure.message}`);
+  }
+}
 
 const list = command({
   name: 'list',
   summary: 'List global or provider model overrides',
   params: { provider: provider() },
-  run: (_values, scope): Promise<Record<string, ProviderModelOverride>> => overridesOf(scope),
+  run: (_values, scope): Promise<Record<string, ModelOverride>> => overridesOf(scope),
   render(result, out, { provider }) {
     const rows = Object.entries(result);
     if (!rows.length) {
@@ -131,28 +173,25 @@ const set = command({
       details: 'An empty value clears it',
       initial: async (scope) => (await currentOverride(scope, scope.values.model as string)).name,
       parse: (raw): string | null => {
-        if (raw.length > 256) throw new ParamError('Name must contain at most 256 characters.');
-        return raw.trim() || null;
+        const trimmed = raw.trim();
+        if (trimmed.length > 256) throw new ParamError('must contain at most 256 characters');
+        return trimmed || null;
       },
     }),
     context: tokens('Maximum context in tokens', 'contextWindow'),
     output: tokens('Maximum output in tokens', 'maxOutput'),
   },
   async run({ provider, model, name, context, output }, scope) {
-    const changes = { name, contextWindow: context, maxOutput: output };
-    if (Object.values(changes).every((value) => value === undefined)) {
+    const patch = { name, contextWindow: context, maxOutput: output };
+    if (Object.values(patch).every((value) => value === undefined)) {
       if (scope.session.interactive) return undefined;
       throw new CliError('usage', 'Nothing to change', 'Pass --name, --context or --output.');
     }
     const ctx = await scope.services();
     if (provider && !ctx.providers.get(provider.id).models.some((item) => item.id === model))
-      throw new CliError('usage', 'This model is not saved in the provider. Add or select it first.');
-    const next: Record<string, unknown> = { ...(await currentOverride(scope, model)) };
-    for (const [field, value] of Object.entries(changes)) {
-      if (value === null) delete next[field];
-      else if (value !== undefined) next[field] = value;
-    }
-    if (!Object.keys(next).length) {
+      throw new CliError('not_found', `Model "${model}" is not saved in "${provider.name}"`);
+    const outcome = await ctx.providers.patchModelOverride({ providerId: provider?.id, modelId: model, patch });
+    if (outcome.empty) {
       const scoped = provider ? ` --provider ${shellQuote(provider.name)}` : '';
       throw new CliError(
         'usage',
@@ -160,27 +199,14 @@ const set = command({
         `Remove it with "oms override remove ${shellQuote(model)}${scoped}".`,
       );
     }
-    if (!provider) return ctx.providers.setModelOverride(modelOverrideInput.parse({ modelId: model, override: next }));
-    const saved = await ctx.providers.setProviderModelOverride(
-      providerModelOverrideInput.parse({ providerId: provider.id, modelId: model, override: next }),
-    );
-    return {
-      affected: 1,
-      failures: saved.harnessFailures.map((failure) => ({
-        providerId: saved.id,
-        providerName: saved.name,
-        ...failure,
-      })),
-    };
+    return formatResult(outcome, await harnessIndex(scope));
   },
-  render(result, out) {
+  render(result, out, { provider, model }) {
     if (!result) {
       out.hint('Nothing changed.');
       return;
     }
-    out.success(`Saved override for ${plural(result.affected, 'provider')}.`);
-    for (const failure of result.failures)
-      out.warn(`${failure.providerName} / ${failure.harnessId}: ${failure.message}`);
+    renderOutcome('Saved', result, out, { provider, model });
   },
   failed: (result) => Boolean(result?.failures.length),
 });
@@ -211,23 +237,27 @@ const remove = command({
     `Remove the ${provider ? `provider "${provider.name}"` : 'global'} override for "${model}"?`,
   async run({ provider, model }, scope) {
     const ctx = await scope.services();
-    if (!provider) return ctx.providers.removeModelOverride(model);
-    const saved = await ctx.providers.setProviderModelOverride(
-      providerModelOverrideInput.parse({ providerId: provider.id, modelId: model, override: {} }),
+    const harnesses = await harnessIndex(scope);
+    if (!provider) return formatResult(await ctx.providers.removeModelOverride(model), harnesses);
+    const saved = await ctx.providers.setProviderModelOverride({
+      providerId: provider.id,
+      modelId: model,
+      override: {},
+    });
+    return formatResult(
+      {
+        affected: 1,
+        failures: saved.harnessFailures.map((failure) => ({
+          providerId: saved.id,
+          providerName: saved.name,
+          ...failure,
+        })),
+      },
+      harnesses,
     );
-    return {
-      affected: 1,
-      failures: saved.harnessFailures.map((failure) => ({
-        providerId: saved.id,
-        providerName: saved.name,
-        ...failure,
-      })),
-    };
   },
-  render(result, out) {
-    out.success(`Removed override for ${plural(result.affected, 'provider')}.`);
-    for (const failure of result.failures)
-      out.warn(`${failure.providerName} / ${failure.harnessId}: ${failure.message}`);
+  render(result, out, { provider, model }) {
+    renderOutcome('Removed', result, out, { provider, model });
   },
   failed: (result) => result.failures.length > 0,
 });

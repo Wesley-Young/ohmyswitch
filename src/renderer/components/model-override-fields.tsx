@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import type { ProviderModelOverride } from '@/lib/models';
+import type { ModelOverride } from '@/lib/models';
 
 /** Shared inputs for global and provider overrides; empty values mean no override and show what applies instead. */
 export function ModelOverrideFields({
@@ -21,7 +21,7 @@ export function ModelOverrideFields({
   onNameChange: (value: string) => void;
   onContextChange: (value: string) => void;
   onOutputChange: (value: string) => void;
-  inherited?: ProviderModelOverride;
+  inherited?: ModelOverride;
   autoFocus?: boolean;
 }) {
   const id = useId();

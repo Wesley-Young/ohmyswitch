@@ -63,13 +63,19 @@ export const reasoningOption = z.discriminatedUnion('type', [
  */
 export const interleaved = z.union([z.literal(true), z.object({ field: z.string().regex(/^[a-z_]{1,64}$/) })]);
 
+const modelName = z
+  .string()
+  .trim()
+  .max(256, { error: '名称最多 256 个字符' })
+  .transform((value) => value || undefined);
+
 /**
  * A model and the metadata harness configs need. Every field but `id` is optional: unknown stays unset rather
  * than guessed, and harnesses fall back to their own defaults.
  */
 export const modelInfo = z.object({
   id: z.string().min(1).max(256),
-  name: z.string().max(256).optional(),
+  name: modelName.optional(),
   contextWindow: z.number().int().positive().optional(),
   maxOutput: z.number().int().positive().optional(),
   reasoning: z.boolean().optional(),
@@ -82,8 +88,15 @@ export const modelInfo = z.object({
 /** Both override scopes are limited to display name and token limits. */
 export const modelOverride = modelInfo.pick({ name: true, contextWindow: true, maxOutput: true });
 export type ModelOverride = z.infer<typeof modelOverride>;
-export const providerModelOverride = modelOverride;
-export type ProviderModelOverride = z.infer<typeof providerModelOverride>;
+
+/** Strip undefined fields so persisted overrides only carry explicit values. */
+export function compactModelOverride(override: ModelOverride): ModelOverride {
+  const result: ModelOverride = {};
+  if (override.name !== undefined) result.name = override.name;
+  if (override.contextWindow !== undefined) result.contextWindow = override.contextWindow;
+  if (override.maxOutput !== undefined) result.maxOutput = override.maxOutput;
+  return result;
+}
 
 /** A provider as persisted. The API key is stored in plain text; harness configs hold it in plain text anyway. */
 export const storedProvider = z.object({
@@ -103,7 +116,7 @@ export const storedProvider = z.object({
   /** Metadata snapshots; discovery and models.dev sync never modify the separate overrides. */
   models: z.array(modelInfo),
   /** Kept when a model is deselected, so selecting it again restores its explicit settings. */
-  modelOverrides: z.record(z.string().min(1).max(256), providerModelOverride).default({}),
+  modelOverrides: z.record(z.string().min(1).max(256), modelOverride).default({}),
   /**
    * The model ids the provider's model list held when the user last reviewed it. Models listed since are offered
    * as new, and saved models that were listed but no longer are offered for removal. Unset until the list is first
@@ -122,16 +135,12 @@ export const storedProvider = z.object({
 export function effectiveModel(
   model: ModelInfo,
   globalOverrides: Readonly<Record<string, ModelOverride>>,
-  providerOverrides: Readonly<Record<string, ProviderModelOverride>> = {},
+  providerOverrides: Readonly<Record<string, ModelOverride>> = {},
 ): ModelInfo {
   let result = model;
   for (const overrides of [globalOverrides, providerOverrides]) {
     const override = Object.hasOwn(overrides, model.id) ? overrides[model.id] : undefined;
-    if (override)
-      result = {
-        ...result,
-        ...Object.fromEntries(Object.entries(override).filter(([, value]) => value !== undefined)),
-      };
+    if (override) result = { ...result, ...compactModelOverride(override) };
   }
   return result;
 }

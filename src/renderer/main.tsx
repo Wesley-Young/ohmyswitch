@@ -6,9 +6,9 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 
 import App from '@/App';
-import { ModelOverrides } from '@/components/model-overrides';
 import { syncColorScheme } from '@/lib/theme';
 import { queryClient } from '@/lib/trpc';
+import ModelOverrides from '@/routes/model-overrides';
 import NotFound from '@/routes/not-found';
 import Plugins from '@/routes/plugins';
 import ProviderDetail from '@/routes/provider-detail';

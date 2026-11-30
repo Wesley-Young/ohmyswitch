@@ -23,13 +23,14 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { refreshFetchedModels, refreshProviders } from '@/lib/cache';
 import {
+  applyModelOverride,
   formatTokens,
   inputLabels,
   type Model,
   type ModelInput,
+  type ModelOverride,
   modelFieldLabels,
   optionalInputs,
-  type ProviderModelOverride,
 } from '@/lib/models';
 import { formError, trpc } from '@/lib/trpc';
 
@@ -42,7 +43,6 @@ export function ProviderModels({
   providerName,
   models,
   effectiveModels,
-  inheritedModels,
   modelOverrides,
   globalModelOverrides,
 }: {
@@ -50,9 +50,8 @@ export function ProviderModels({
   providerName: string;
   models: Model[];
   effectiveModels: Model[];
-  inheritedModels: Model[];
-  modelOverrides: Record<string, ProviderModelOverride>;
-  globalModelOverrides: Record<string, ProviderModelOverride>;
+  modelOverrides: Record<string, ModelOverride>;
+  globalModelOverrides: Record<string, ModelOverride>;
 }) {
   const report = useHarnessFeedback();
   const [editing, setEditing] = useState<Model>();
@@ -60,6 +59,8 @@ export function ProviderModels({
   const [detailsId, setDetailsId] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const effectiveById = useMemo(() => new Map(effectiveModels.map((model) => [model.id, model])), [effectiveModels]);
+  const modelsById = useMemo(() => new Map(models.map((model) => [model.id, model])), [models]);
 
   // Checked in the background to offer what changed; failures are not shown, since nothing was asked for.
   const remote = useQuery(
@@ -205,43 +206,43 @@ export function ProviderModels({
       )}
       {models.length ? (
         <ul className="divide-y rounded-lg border bg-card">
-          {models.map((model) => (
-            <li key={model.id} className="flex items-center gap-4 py-2.5 pr-2 pl-4">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <ModelTitle
-                  model={effectiveModels.find((item) => item.id === model.id) ?? model}
-                  onOpen={() => setDetailsId(model.id)}
-                />
-                {Object.hasOwn(globalModelOverrides, model.id) && (
-                  <Badge variant="outline" title={overrideFields(globalModelOverrides[model.id])}>
-                    全局覆盖
-                  </Badge>
-                )}
-                {Object.hasOwn(modelOverrides, model.id) && (
-                  <Badge variant="secondary" title={overrideFields(modelOverrides[model.id])}>
-                    供应商覆盖
-                  </Badge>
-                )}
-              </div>
-              <ModelFacts model={effectiveModels.find((item) => item.id === model.id) ?? model} />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
-                aria-label={`移除 ${model.id}`}
-                disabled={pending}
-                onClick={() =>
-                  save(
-                    models.filter((item) => item.id !== model.id),
-                    `已移除 ${model.id}`,
-                    models,
-                  )
-                }
-              >
-                <Trash2 />
-              </Button>
-            </li>
-          ))}
+          {models.map((model) => {
+            const effective = effectiveById.get(model.id) ?? model;
+            return (
+              <li key={model.id} className="flex items-center gap-4 py-2.5 pr-2 pl-4">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <ModelTitle model={effective} onOpen={() => setDetailsId(model.id)} />
+                  {Object.hasOwn(globalModelOverrides, model.id) && (
+                    <Badge variant="outline" title={overrideFields(globalModelOverrides[model.id])}>
+                      全局覆盖
+                    </Badge>
+                  )}
+                  {Object.hasOwn(modelOverrides, model.id) && (
+                    <Badge variant="secondary" title={overrideFields(modelOverrides[model.id])}>
+                      供应商覆盖
+                    </Badge>
+                  )}
+                </div>
+                <ModelFacts model={effective} />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
+                  aria-label={`移除 ${model.id}`}
+                  disabled={pending}
+                  onClick={() =>
+                    save(
+                      models.filter((item) => item.id !== model.id),
+                      `已移除 ${model.id}`,
+                      models,
+                    )
+                  }
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <Empty className="border py-8">
@@ -252,8 +253,8 @@ export function ProviderModels({
         </Empty>
       )}
       <ModelDetailsDialog
-        model={models.find((model) => model.id === detailsId)}
-        effective={effectiveModels.find((model) => model.id === detailsId)}
+        model={detailsId ? modelsById.get(detailsId) : undefined}
+        effective={detailsId ? effectiveById.get(detailsId) : undefined}
         globalOverride={
           detailsId && Object.hasOwn(globalModelOverrides, detailsId) ? globalModelOverrides[detailsId] : {}
         }
@@ -271,7 +272,14 @@ export function ProviderModels({
         }}
       />
       <ModelEditDialog
-        model={inheritedModels.find((model) => model.id === editing?.id)}
+        model={
+          editing && modelsById.has(editing.id)
+            ? applyModelOverride(
+                modelsById.get(editing.id) as Model,
+                Object.hasOwn(globalModelOverrides, editing.id) ? globalModelOverrides[editing.id] : undefined,
+              )
+            : undefined
+        }
         override={editing && Object.hasOwn(modelOverrides, editing.id) ? modelOverrides[editing.id] : {}}
         open={editOpen}
         pending={setOverride.isPending}
@@ -716,6 +724,6 @@ function ChangeList({
   );
 }
 
-function overrideFields(override: ProviderModelOverride) {
-  return (Object.keys(override) as (keyof ProviderModelOverride)[]).map((key) => modelFieldLabels[key]).join('、');
+function overrideFields(override: ModelOverride) {
+  return (Object.keys(override) as (keyof ModelOverride)[]).map((key) => modelFieldLabels[key]).join('、');
 }

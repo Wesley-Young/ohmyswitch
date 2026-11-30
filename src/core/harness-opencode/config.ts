@@ -98,7 +98,7 @@ function openCodeModel(model: ModelInfo, protocol: OpenCodeProtocol, existing: u
   });
   const nonEmpty = (value: JsonObject) => (Object.keys(value).length ? value : undefined);
   return withOwnedFields(previous, ['name', 'capabilities', 'limit', 'compatibility', 'variants'], {
-    name: model.name,
+    name: model.name || undefined,
     capabilities: nonEmpty(capabilities),
     limit: nonEmpty(limit),
     compatibility: nonEmpty(compatibility),

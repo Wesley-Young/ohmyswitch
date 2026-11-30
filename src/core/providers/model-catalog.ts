@@ -69,12 +69,15 @@ interface StyleSpec {
   parse: (body: unknown) => Page | undefined;
 }
 
-const model = (id: string, name: string | undefined, contextWindow?: number, maxOutput?: number): ModelInfo => ({
-  id,
-  ...(name && name !== id ? { name } : {}),
-  ...(contextWindow ? { contextWindow } : {}),
-  ...(maxOutput ? { maxOutput } : {}),
-});
+const model = (id: string, name: string | undefined, contextWindow?: number, maxOutput?: number): ModelInfo => {
+  const displayName = name?.trim().slice(0, 256);
+  return {
+    id,
+    ...(displayName && displayName !== id ? { name: displayName } : {}),
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(maxOutput ? { maxOutput } : {}),
+  };
+};
 
 const specs: Record<CatalogStyle, StyleSpec> = {
   openai: {

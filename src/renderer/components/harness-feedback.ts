@@ -7,7 +7,7 @@ type Saved = Pick<RouterOutputs['providers']['update'], 'harnesses' | 'harnessFa
 type Failure = Saved['harnessFailures'][number];
 
 /** Harness names by id, falling back to the id while the list loads or for a harness that is gone. */
-function useHarnessName() {
+export function useHarnessName() {
   const harnesses = useQuery(trpc.harnesses.list.queryOptions());
   return (harnessId: string) => harnesses.data?.find((harness) => harness.id === harnessId)?.name ?? harnessId;
 }

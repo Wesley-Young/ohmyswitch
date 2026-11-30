@@ -1,7 +1,7 @@
 import type { RouterOutputs } from './trpc';
 
 export type Model = RouterOutputs['providers']['get']['models'][number];
-export type ProviderModelOverride = RouterOutputs['providers']['get']['modelOverrides'][string];
+export type ModelOverride = RouterOutputs['providers']['get']['modelOverrides'][string];
 export const modelFieldLabels = {
   name: '名称',
   contextWindow: '上下文',
@@ -38,6 +38,37 @@ export function parseOverrideTokens(value: string): number | undefined {
   if (!/^\d+$/.test(digits)) return NaN;
   const tokens = Number(digits);
   return Number.isSafeInteger(tokens) && tokens > 0 ? tokens : NaN;
+}
+
+/** Validate and pack the shared override inputs into a clean payload. */
+export function buildModelOverride(fields: {
+  name: string;
+  context: string;
+  output: string;
+}): { override: ModelOverride } | { error: string } {
+  const trimmedName = fields.name.trim();
+  if (trimmedName.length > 256) return { error: '名称最多 256 个字符' };
+  const contextWindow = parseOverrideTokens(fields.context);
+  const maxOutput = parseOverrideTokens(fields.output);
+  if (Number.isNaN(contextWindow) || Number.isNaN(maxOutput)) return { error: '上下文和最大输出须为正整数' };
+  return {
+    override: {
+      ...(trimmedName ? { name: trimmedName } : {}),
+      ...(contextWindow === undefined ? {} : { contextWindow }),
+      ...(maxOutput === undefined ? {} : { maxOutput }),
+    },
+  };
+}
+
+/** Overlay a single override record onto a model snapshot to derive inherited values. */
+export function applyModelOverride(model: Model, override: ModelOverride | undefined): Model {
+  if (!override) return model;
+  return {
+    ...model,
+    ...(override.name !== undefined ? { name: override.name } : {}),
+    ...(override.contextWindow !== undefined ? { contextWindow: override.contextWindow } : {}),
+    ...(override.maxOutput !== undefined ? { maxOutput: override.maxOutput } : {}),
+  };
 }
 
 const trim = (value: number) => String(Math.round(value * 10) / 10);

@@ -258,7 +258,7 @@ function dshModel(model: ModelInfo, api: DshApi, existing: unknown): JsonObject 
   const input = model.input?.filter((kind) => kind === 'text' || kind === 'image');
   const target = withOwnedFields(existing, ownedModelFields, {
     id: model.id,
-    name: model.name,
+    name: model.name || undefined,
     contextWindow: model.contextWindow,
     maxTokens: model.maxOutput,
     input: input?.length ? input : undefined,

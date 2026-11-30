@@ -125,7 +125,7 @@ function piModel(model: ModelInfo, api: PiApi, existing: unknown): JsonObject {
   const input = model.input?.filter((kind) => kind === 'text' || kind === 'image');
   const target = withOwnedFields(existing, ownedModelFields, {
     id: model.id,
-    name: model.name,
+    name: model.name || undefined,
     reasoning: model.reasoning,
     thinkingLevelMap: piThinkingLevelMap(model),
     input: input?.length ? input : undefined,

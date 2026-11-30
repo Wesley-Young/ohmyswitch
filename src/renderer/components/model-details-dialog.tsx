@@ -18,12 +18,12 @@ import {
   inputLabels,
   type Model,
   type ModelInput,
+  type ModelOverride,
   modelFieldLabels,
-  type ProviderModelOverride,
 } from '@/lib/models';
 
-type OverrideField = keyof ProviderModelOverride;
-type Overrides = { model: Model; globalOverride: ProviderModelOverride; providerOverride: ProviderModelOverride };
+type OverrideField = keyof ModelOverride;
+type Overrides = { model: Model; globalOverride: ModelOverride; providerOverride: ModelOverride };
 
 const inputs = Object.keys(inputLabels) as ModelInput[];
 
@@ -39,8 +39,8 @@ export function ModelDetailsDialog({
 }: {
   model: Model | undefined;
   effective: Model | undefined;
-  globalOverride: ProviderModelOverride;
-  providerOverride: ProviderModelOverride;
+  globalOverride: ModelOverride;
+  providerOverride: ModelOverride;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editDisabled?: boolean;
