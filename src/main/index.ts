@@ -19,6 +19,8 @@ registerAppScheme();
 
 /** The running app; disposed before quitting. */
 let main: Fiber | undefined;
+/** True while `main.dispose()` is flushing writes on shutdown; keeps repeated Cmd+Q from cutting it short. */
+let disposing = false;
 /** The services the process hands windows and links to, while they are available. */
 let shell: { deepLinks: DeepLinkService; window: WindowService } | undefined;
 /** Links that arrive before startup finishes (macOS delivers the launching link this early). */
@@ -48,14 +50,20 @@ function fail(error: unknown) {
 const Main = {
   name: 'main',
   apply(ctx: Context, config: AppConfig) {
+    let started = false;
     // Without a core plugin, everything that depends on it waits forever, so its failure ends startup. Harness
     // plugins (those with a plugins.yml entry) may fail on their own; the plugin list shows it.
     // `await()` rethrows the fiber's error, the only public way to read it.
     ctx.on('internal/status', (fiber) => {
-      if (fiber.state === FiberState.FAILED && !fiber.entry) fiber.await().catch(fail);
+      if (fiber.state !== FiberState.FAILED || fiber.entry) return;
+      fiber.await().catch((error: unknown) => {
+        if (!started) fail(error);
+        else logError('Core plugin failed', error);
+      });
     });
     ctx.plugin(App, config);
     ctx.inject(['deepLinks', 'window'], (ctx) => {
+      started = true;
       shell = { deepLinks: ctx.deepLinks, window: ctx.window };
       for (const link of queuedLinks.splice(0)) openLink(link);
       return () => {
@@ -103,14 +111,22 @@ if (!app.requestSingleInstanceLock()) {
   // Dispose the app before quitting. Dependents unload before the services they use, so in-flight writes finish
   // first.
   app.on('before-quit', (event) => {
+    if (disposing) {
+      event.preventDefault();
+      return;
+    }
     if (!main) return;
     event.preventDefault();
+    disposing = true;
     const fiber = main;
     main = undefined;
     fiber
       .dispose()
       .catch((error: unknown) => logError('Shutdown failed', error))
-      .finally(() => app.quit());
+      .finally(() => {
+        disposing = false;
+        app.quit();
+      });
   });
 
   // Plugin failures are logged by cordis; anything else that stops startup is logged here.

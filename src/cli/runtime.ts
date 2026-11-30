@@ -8,7 +8,6 @@ import type {} from '#core/store/service.ts';
 import { App } from './app.ts';
 import type { CliConfig } from './config.ts';
 
-import { setTimeout as delay } from 'node:timers/promises';
 import { inspect } from 'node:util';
 
 export interface Runtime {
@@ -35,13 +34,31 @@ function exporter(verbose: boolean): Exporter {
 /** How long to wait for the harness plugins to finish loading before running anyway. */
 const settleTimeoutMs = 5000;
 
+async function isSettled(ctx: Context) {
+  const { entries } = await ctx.plugins.list();
+  return !entries.some((entry) => entry.state === 'loading' || entry.state === 'pending');
+}
+
 /** Wait until no plugin of `plugins.yml` is still loading, so every enabled harness is registered. */
 async function settle(ctx: Context) {
-  const deadline = Date.now() + settleTimeoutMs;
-  while (Date.now() < deadline) {
-    const { entries } = await ctx.plugins.list();
-    if (!entries.some((entry) => entry.state === 'loading' || entry.state === 'pending')) return;
-    await delay(10);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), settleTimeoutMs);
+  timeout.unref();
+  try {
+    // Subscribe before checking so an event emitted while listing cannot be missed.
+    const updates = ctx.plugins.events(controller.signal);
+    if (await isSettled(ctx)) {
+      controller.abort();
+      return;
+    }
+    for await (const _ of updates) {
+      if (await isSettled(ctx)) {
+        controller.abort();
+        return;
+      }
+    }
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -69,11 +86,14 @@ export function boot(config: CliConfig, verbose: boolean): Promise<Runtime> {
         ctx.inject(['store', 'harnesses', 'plugins', 'providers'], (ctx) => {
           settle(ctx).then(
             () => {
+              if (settled) return;
               settled = true;
               resolve({ ctx, dispose: () => fiber.dispose().then(() => {}) });
             },
             (error: unknown) => {
+              if (settled) return;
               settled = true;
+              void fiber.dispose().catch(() => {});
               reject(error);
             },
           );

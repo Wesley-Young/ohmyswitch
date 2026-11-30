@@ -314,18 +314,14 @@ const edit = command({
       );
     }
     if (changes.name !== undefined) await assertNameFree(scope, changes.name, provider.id);
-    const current = ctx.providers.connection(provider.id);
-    const result = await ctx.providers.update(
-      updateProviderInput.parse({
-        providerId: provider.id,
-        name: changes.name ?? current.name,
-        baseUrl: changes.baseUrl ?? current.baseUrl,
-        endpoint: changes.endpoint ?? current.endpoint,
-        vendor: changes.vendor === followEndpoint ? undefined : (changes.vendor ?? current.vendor),
-        apiKey: changes.apiKey ?? current.apiKey,
-        iconUrl: changes.iconUrl ?? current.iconUrl,
-      }),
-    );
+    const result = await ctx.providers.patchConnection(provider.id, {
+      name: changes.name,
+      baseUrl: changes.baseUrl,
+      endpoint: changes.endpoint,
+      vendor: changes.vendor === followEndpoint ? null : changes.vendor,
+      apiKey: changes.apiKey,
+      iconUrl: changes.iconUrl === '' ? null : changes.iconUrl,
+    });
     const harnesses = await harnessIndex(scope);
     const { harnessFailures, ...summary } = result;
     return {

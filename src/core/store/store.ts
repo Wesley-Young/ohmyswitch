@@ -129,6 +129,11 @@ export class Store {
     return this.queue.then(() => {});
   }
 
+  /** Reload `store.json` from disk if another process wrote to it after the last read. */
+  sync(): Promise<void> {
+    return this.enqueue(() => this.refresh());
+  }
+
   /** Read the file again; if another process changed it, take its data. */
   private async refresh() {
     const text = await readTextIfExists(this.path);

@@ -1,5 +1,5 @@
 import { type Choice, command, flag, type Scope, selectMany } from '#cli/framework/command.ts';
-import { toCliError } from '#cli/framework/errors.ts';
+import { CliError, toCliError } from '#cli/framework/errors.ts';
 import { listing } from '#cli/framework/text.ts';
 import { AppError } from '#core/errors.ts';
 import {
@@ -58,6 +58,16 @@ const apply = command({
     replace: flag({ summary: 'Take over an existing entry with the same key' }),
   },
   async run({ provider, all, harnesses, replace }, scope) {
+    if (all && harnesses.length) {
+      throw new CliError('usage', 'Pass either --all or specific harnesses', 'Run "oms apply --help" for usage.');
+    }
+    if (all && replace) {
+      throw new CliError(
+        'usage',
+        '--replace cannot be combined with --all; apply to a single harness with --replace instead',
+        'Run "oms apply --help" for usage.',
+      );
+    }
     const ctx = await scope.services();
     const index = await harnessIndex(scope);
     // Like 应用所有 in the GUI: every harness found here that can serve the endpoint and lacks the provider.
@@ -70,7 +80,7 @@ const apply = command({
       const ref = refOf(harness.id, index);
       const attempt = (takeOver: boolean) => ctx.harnesses.apply(provider.id, harness.id, takeOver);
       try {
-        applied.push({ ...ref, ...(await attempt(replace)) });
+        applied.push({ ...ref, ...(await attempt(!all && replace)) });
       } catch (error) {
         if (!(error instanceof AppError && error.kind === 'conflict')) {
           failures.push({ ...ref, message: toCliError(error).message });
@@ -133,6 +143,9 @@ const unapply = command({
     }),
   },
   async run({ provider, all, harnesses }, scope) {
+    if (all && harnesses.length) {
+      throw new CliError('usage', 'Pass either --all or specific harnesses', 'Run "oms unapply --help" for usage.');
+    }
     const ctx = await scope.services();
     const index = await harnessIndex(scope);
     const ids = all ? provider.harnesses : harnesses.map((harness) => harness.id);

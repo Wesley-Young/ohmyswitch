@@ -42,15 +42,19 @@ export class StoreService extends Service {
 
   async *[Service.init]() {
     await this.state.load();
+    // Cordis runs cleanups in LIFO order: stop the watcher first so no new refresh queues while draining writes.
+    yield () => this.state.idle();
     if (this.options.watch) {
       yield await this.state.watch((error) => this.logger.warn('Cannot take in %s', this.state.path, error));
     }
-    // Dependents unload first; this lets the writes they started finish.
-    yield () => this.state.idle();
   }
 
   get data(): Readonly<StoreData> {
     return this.state.data;
+  }
+
+  refresh(): Promise<void> {
+    return this.state.sync();
   }
 
   update<T>(mutate: (draft: StoreData) => T): Promise<T> {

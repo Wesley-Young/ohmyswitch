@@ -255,10 +255,40 @@ export class ProviderService extends Service {
     return { listed, ...changesSince(provider.models, provider.listedModels, listed) };
   }
 
+  /**
+   * The provider's current listed models without writing `listedModels` to `store.json` (read-only inspection).
+   */
+  remoteModels(providerId: string, progress: ModelProgress = {}) {
+    return this.listing(providerId, progress);
+  }
+
   /** Keep the chosen models of the provider's list, as it was shown, and rewrite the harnesses. */
   pickModels(input: PickModelsInput) {
     return this.save(input.providerId, (provider) => {
       provider.models = pickedModels(provider.models, input.listed, input.selected);
+    });
+  }
+
+  /** Atomically add listed models to the latest stored provider list, keeping existing models intact. */
+  async addListedModels(providerId: string, listed: readonly ModelInfo[], ids: readonly string[]) {
+    let added: string[] = [];
+    const saved = await this.ctx.store.update((draft) => {
+      const provider = this.find(draft.providers, providerId);
+      const existing = new Set(provider.models.map((model) => model.id));
+      added = [...new Set(ids)].filter((id) => !existing.has(id));
+      if (!added.length) return provider;
+      provider.models = pickedModels(provider.models, listed, [...existing, ...added]);
+      return provider;
+    });
+    const harnessFailures = added.length ? await this.ctx.harnesses.syncProvider(saved) : [];
+    return { ...this.summary(saved), harnessFailures, added };
+  }
+
+  /** Atomically remove model ids from the latest stored provider list and rewrite applied harnesses. */
+  removeModelIds(providerId: string, ids: readonly string[]) {
+    const removed = new Set(ids);
+    return this.save(providerId, (provider) => {
+      provider.models = provider.models.filter((model) => !removed.has(model.id));
     });
   }
 
@@ -329,10 +359,22 @@ export class ProviderService extends Service {
     const changed = () => new AppError('conflict', 'Harness 的配置刚被修改，请重新选择');
     if (chosen.some((candidate) => !candidate?.connection || candidate.reason)) throw changed();
     const enrich = await this.enricher();
-    const ids = await this.ctx.store.update((draft) => {
+    const savedProviders = await this.ctx.store.update((draft) => {
       const names = new Set(draft.providers.map((provider) => provider.name));
-      return (chosen as ImportCandidate[]).map((candidate) => {
+      const takenKeys = new Map<string, Set<string>>();
+      for (const provider of draft.providers) {
+        for (const [harnessId, application] of Object.entries(provider.harnesses)) {
+          const set = takenKeys.get(harnessId) ?? new Set<string>();
+          set.add(application.key);
+          takenKeys.set(harnessId, set);
+        }
+      }
+      const touched = new Map<string, StoredProvider>();
+      for (const candidate of chosen as ImportCandidate[]) {
         const connection = candidate.connection as NonNullable<ImportCandidate['connection']>;
+        for (const source of candidate.sources) {
+          if (takenKeys.get(source.harnessId)?.has(source.key)) throw changed();
+        }
         const applications = Object.fromEntries(
           candidate.sources.map((source) => [source.harnessId, { key: source.key }]),
         );
@@ -340,9 +382,16 @@ export class ProviderService extends Service {
         if (candidate.target) {
           const target = draft.providers.find((provider) => provider.id === candidate.target?.providerId);
           if (!target) throw changed();
+          if (candidate.sources.some((source) => target.harnesses[source.harnessId])) throw changed();
           Object.assign(target.harnesses, applications);
           target.models = withImportedModels(target.models, models);
-          return target.id;
+          for (const source of candidate.sources) {
+            const set = takenKeys.get(source.harnessId) ?? new Set<string>();
+            set.add(source.key);
+            takenKeys.set(source.harnessId, set);
+          }
+          touched.set(target.id, structuredClone(target));
+          continue;
         }
         const name = uniqueName(candidate.name, names);
         names.add(name);
@@ -356,19 +405,22 @@ export class ProviderService extends Service {
           createdAt: new Date().toISOString(),
         };
         draft.providers.push(provider);
-        return provider.id;
-      });
-    });
-    const failures = new Map<string, HarnessFailure>();
-    for (const id of new Set(ids)) {
-      const provider = this.find(this.ctx.store.data.providers, id);
-      for (const failure of await this.ctx.harnesses.syncProvider(provider)) {
-        if (!failures.has(failure.harnessId)) failures.set(failure.harnessId, failure);
+        for (const source of candidate.sources) {
+          const set = takenKeys.get(source.harnessId) ?? new Set<string>();
+          set.add(source.key);
+          takenKeys.set(source.harnessId, set);
+        }
+        touched.set(provider.id, structuredClone(provider));
       }
+      return [...touched.values()];
+    });
+    const harnessFailures: HarnessFailure[] = [];
+    for (const provider of savedProviders) {
+      harnessFailures.push(...(await this.ctx.harnesses.syncProvider(provider)));
     }
     return {
-      providers: [...new Set(ids)].map((id) => this.summary(this.find(this.ctx.store.data.providers, id))),
-      harnessFailures: [...failures.values()],
+      providers: savedProviders.map((provider) => this.summary(provider)),
+      harnessFailures,
     };
   }
 
@@ -390,20 +442,48 @@ export class ProviderService extends Service {
 
   /** Save the connection fields and rewrite the harnesses the provider is applied to. */
   update(input: UpdateProviderInput) {
-    return this.save(input.providerId, (provider, providers) => {
-      if (providers.some((item) => item.id !== provider.id && item.name === input.name)) {
-        throw new AppError('conflict', `已有名为「${input.name}」的供应商`);
+    return this.patchConnection(input.providerId, {
+      name: input.name,
+      baseUrl: input.baseUrl,
+      apiKey: input.apiKey,
+      endpoint: input.endpoint,
+      vendor: input.vendor ?? null,
+      iconUrl: input.iconUrl ?? null,
+    });
+  }
+
+  /**
+   * Atomically merge partial connection edits onto the latest stored provider inside `store.update`.
+   * `undefined` keeps the stored field; `null` clears optional fields (`vendor`, `iconUrl`).
+   */
+  patchConnection(
+    providerId: string,
+    patch: {
+      name?: string;
+      baseUrl?: string;
+      apiKey?: string;
+      endpoint?: StoredProvider['endpoint'];
+      vendor?: StoredProvider['vendor'] | null;
+      iconUrl?: string | null;
+    },
+  ) {
+    return this.save(providerId, (provider, providers) => {
+      const nextName = patch.name ?? provider.name;
+      if (providers.some((item) => item.id !== provider.id && item.name === nextName)) {
+        throw new AppError('conflict', `已有名为「${nextName}」的供应商`);
       }
+      const nextBaseUrl = patch.baseUrl ?? provider.baseUrl;
+      const nextEndpoint = patch.endpoint ?? provider.endpoint;
       // Another address or protocol lists other models; the next read of the list starts over from it.
-      if (provider.baseUrl !== input.baseUrl || provider.endpoint !== input.endpoint) delete provider.listedModels;
-      provider.name = input.name;
-      provider.baseUrl = input.baseUrl;
-      provider.apiKey = input.apiKey;
-      provider.endpoint = input.endpoint;
-      if (input.vendor) provider.vendor = input.vendor;
-      else delete provider.vendor;
-      if (input.iconUrl) provider.iconUrl = input.iconUrl;
-      else delete provider.iconUrl;
+      if (provider.baseUrl !== nextBaseUrl || provider.endpoint !== nextEndpoint) delete provider.listedModels;
+      provider.name = nextName;
+      provider.baseUrl = nextBaseUrl;
+      provider.apiKey = patch.apiKey ?? provider.apiKey;
+      provider.endpoint = nextEndpoint;
+      if (patch.vendor === null) delete provider.vendor;
+      else if (patch.vendor !== undefined) provider.vendor = patch.vendor;
+      if (patch.iconUrl === null || patch.iconUrl === '') delete provider.iconUrl;
+      else if (patch.iconUrl !== undefined) provider.iconUrl = patch.iconUrl;
     });
   }
 
@@ -464,6 +544,7 @@ export class ProviderService extends Service {
 
   /** Delete the provider, removing it from every harness it is applied to first. */
   async delete(providerId: string) {
+    await this.ctx.store.refresh();
     await this.ctx.harnesses.removeProvider(this.find(this.ctx.store.data.providers, providerId));
     await this.ctx.store.update((draft) => {
       const index = draft.providers.findIndex((item) => item.id === providerId);

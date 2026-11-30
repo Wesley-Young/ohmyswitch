@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
+
+/** A malformed/empty lock (e.g. a crash between open and PID write) older than this can be reclaimed. */
+const staleMalformedLockMs = 30_000;
 
 /**
  * A cross-process writer lock compatible with DeepSeek Harness (`@deepseek-ai/dsh-atomic-write`'s `withFileLock`):
@@ -51,9 +54,22 @@ function holderExited(record: string) {
   }
 }
 
+async function isStaleMalformedLock(lockPath: string, record: string) {
+  if (/^\d+\n$/.test(record)) return false;
+  try {
+    return Date.now() - (await stat(lockPath)).mtimeMs >= staleMalformedLockMs;
+  } catch {
+    return false;
+  }
+}
+
+async function canReclaim(lockPath: string, record: string) {
+  return holderExited(record) || (await isStaleMalformedLock(lockPath, record));
+}
+
 async function takeOverExitedLock(lockPath: string) {
   const record = await readLockRecord(lockPath);
-  if (record === undefined || !holderExited(record)) return false;
+  if (record === undefined || !(await canReclaim(lockPath, record))) return false;
   const claim = `${lockPath}.takeover-${createHash('sha256').update(record).digest('hex').slice(0, 16)}`;
   try {
     await writeFile(claim, `${process.pid}\n`, { mode: 0o600, flag: 'wx' });
@@ -62,7 +78,7 @@ async function takeOverExitedLock(lockPath: string) {
     throw error;
   }
   try {
-    if ((await readLockRecord(lockPath)) !== record || !holderExited(record)) return false;
+    if ((await readLockRecord(lockPath)) !== record || !(await canReclaim(lockPath, record))) return false;
     await rm(lockPath, { force: true });
     return true;
   } finally {

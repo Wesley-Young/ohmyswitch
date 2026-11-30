@@ -1,16 +1,19 @@
 import { initTRPC, type TRPC_ERROR_CODE_KEY, TRPCError } from '@trpc/server';
-import type { Logger } from 'cordis';
 import { z } from 'zod';
 
 import { AppError, type AppErrorKind } from '#core/errors.ts';
 
 export interface RpcContext {
-  logger: Logger;
+  /** Aborted when the protocol service unloads so active SSE subscriptions close cleanly. */
+  shutdown: AbortSignal;
 }
+
+export const subscriptionSignal = (shutdown: AbortSignal, request?: AbortSignal) =>
+  request ? AbortSignal.any([shutdown, request]) : shutdown;
 
 const t = initTRPC.context<RpcContext>().create({
   errorFormatter({ shape, error }) {
-    const validation = error.cause instanceof z.ZodError ? error.cause : undefined;
+    const validation = error.code === 'BAD_REQUEST' && error.cause instanceof z.ZodError ? error.cause : undefined;
     return {
       ...shape,
       message:

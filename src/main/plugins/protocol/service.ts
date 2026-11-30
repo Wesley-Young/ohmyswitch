@@ -55,6 +55,7 @@ export class AppProtocol extends Service {
     );
     const serveAsset = createAssetHandler(this.options);
     const logger = ctx.logger('rpc');
+    const shutdown = new AbortController();
 
     protocol.handle(appScheme, async (request) => {
       const url = new URL(request.url);
@@ -64,7 +65,7 @@ export class AppProtocol extends Service {
           endpoint: rpcEndpoint,
           req: request,
           router,
-          createContext: () => ({ logger }),
+          createContext: () => ({ shutdown: shutdown.signal }),
           onError: ({ error, path }) => {
             if (error.code === 'INTERNAL_SERVER_ERROR') logger.error(`RPC ${path ?? '<unknown>'} failed`, error.cause);
           },
@@ -72,6 +73,9 @@ export class AppProtocol extends Service {
       }
       return serveAsset(request, url);
     });
-    return () => protocol.unhandle(appScheme);
+    return () => {
+      shutdown.abort();
+      protocol.unhandle(appScheme);
+    };
   }
 }

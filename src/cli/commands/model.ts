@@ -110,9 +110,9 @@ const list = command({
     if (!remote) return effectiveModels;
     let listed: ModelInfo[];
     try {
-      ({ listed } = await scope.progress((stage) =>
-        ctx.providers.modelChanges(provider.id, { onStage: modelStages(provider, stage) }),
-      ));
+      listed = await scope.progress((stage) =>
+        ctx.providers.remoteModels(provider.id, { onStage: modelStages(provider, stage) }),
+      );
     } catch (error) {
       throw new CliError(
         'bad_gateway',
@@ -196,20 +196,18 @@ const add = command({
   async run({ provider, models }, scope) {
     const ctx = await scope.services();
     const { models: listed, metadataError } = await fetched(scope);
-    const saved = ctx.providers.get(provider.id).models.map((model) => model.id);
-    const added = models.filter((id) => !saved.includes(id));
-    if (!added.length) {
+    const result = await ctx.providers.addListedModels(provider.id, listed, models);
+    if (!result.added.length) {
       // Nothing new: no save, and no harness is written again.
       const nothing: SavedResult = {
-        provider: { id: provider.id, name: provider.name },
-        modelCount: saved.length,
+        provider: { id: result.id, name: result.name },
+        modelCount: result.modelCount,
         rewritten: [],
         failures: [],
       };
-      return { ...nothing, added };
+      return { ...nothing, added: result.added };
     }
-    const result = await ctx.providers.pickModels({ providerId: provider.id, listed, selected: [...saved, ...added] });
-    return { ...(await savedResult(scope, result, { metadataError })), added };
+    return { ...(await savedResult(scope, result, { metadataError })), added: result.added };
   },
   render(result, out) {
     if (!result.added.length) {
@@ -240,9 +238,7 @@ const remove = command({
   },
   async run({ provider, models }, scope) {
     const ctx = await scope.services();
-    const removed = new Set(models);
-    const kept = ctx.providers.get(provider.id).models.filter((model) => !removed.has(model.id));
-    const result = await ctx.providers.setModels({ providerId: provider.id, models: kept });
+    const result = await ctx.providers.removeModelIds(provider.id, models);
     return { ...(await savedResult(scope, result)), removed: models };
   },
   render(result, out) {

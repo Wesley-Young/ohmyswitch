@@ -35,6 +35,7 @@ export const App = {
       path: join(config.dirs.config, 'plugins.yml'),
       patchPath: join(config.dirs.config, 'plugins.patch.yml'),
       builtins: builtinPlugins,
+      watch: true,
     });
     ctx.plugin(ProviderService);
     ctx.plugin(DeepLinkService);

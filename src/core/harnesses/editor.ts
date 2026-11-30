@@ -4,7 +4,8 @@ import { withFileLock } from '#core/file-lock.ts';
 import { readTextIfExists } from '#core/files.ts';
 import type { HarnessConfigFile } from './types.ts';
 
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 /** A config file's text, or undefined when it does not exist. Other failures are an AppError naming the file. */
 export async function readConfigText(path: string) {
@@ -34,7 +35,14 @@ export class ConfigEditor {
       if ((await readConfigText(file.path)) !== text) {
         throw new AppError('precondition_failed', `${harnessName} 的配置文件刚被修改，请重试`);
       }
-      const mode = text === undefined ? file.adapter.newFileMode : (await stat(file.path)).mode & 0o777;
+      let mode = file.adapter.newFileMode;
+      if (text !== undefined) {
+        try {
+          mode = (await stat(file.path)).mode & 0o777;
+        } catch (error) {
+          throw new AppError('precondition_failed', `无法读取 ${file.path}`, { cause: error });
+        }
+      }
       try {
         await writeFileAtomic(file.path, next, { mode });
       } catch (error) {
@@ -44,9 +52,18 @@ export class ConfigEditor {
     const locked = async () => {
       if (!file.lockPath) return run();
       try {
-        return await withFileLock(file.lockPath, run);
+        await mkdir(dirname(file.lockPath), { recursive: true });
       } catch (error) {
-        if (error instanceof AppError) throw error;
+        throw new AppError('precondition_failed', `无法写入 ${file.path}`, { cause: error });
+      }
+      let started = false;
+      try {
+        return await withFileLock(file.lockPath, () => {
+          started = true;
+          return run();
+        });
+      } catch (error) {
+        if (started || error instanceof AppError) throw error;
         throw new AppError('precondition_failed', `${harnessName} 正在写入 ${file.path}，请稍后重试`, {
           cause: error,
         });

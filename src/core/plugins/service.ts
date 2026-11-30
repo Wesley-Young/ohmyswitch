@@ -37,6 +37,8 @@ export interface PluginOptions {
   /** `plugins.patch.yml`: patches over the entry list, written by the user or an agent. ohmyswitch only reads it. */
   patchPath: string;
   builtins: readonly ManagedPlugin[];
+  /** Watch both files for live edits (enabled in the long-running GUI, omitted in the short-lived CLI). */
+  watch?: boolean;
 }
 
 export type PluginState = 'active' | 'pending' | 'loading' | 'failed' | 'disabled';
@@ -64,7 +66,7 @@ export class PluginService extends Service {
   /** The Include that mounts the entries, once both files could be read, and its fiber. */
   private tree: Include | undefined;
   private treeFiber: Fiber | undefined;
-  private mounting: Promise<void> | undefined;
+  private queue: Promise<unknown> = Promise.resolve();
   /** The patches of `plugins.patch.yml` last read successfully. */
   private patches: PatchOptions[] = [];
   /** Why each file is not applied, while it cannot be read. */
@@ -87,8 +89,8 @@ export class PluginService extends Service {
     this.fileError = errorOf(await this.readEntries());
     // With either file unreadable, start without plugins rather than guess: a harness the user disabled would come
     // back. The plugins load once the files have been fixed.
-    if (!this.fileError && !this.patchError) await this.mount();
-    yield this.watch();
+    if (!this.fileError && !this.patchError) await this.enqueue(() => this.mountTree());
+    if (this.options.watch) yield this.watch();
   }
 
   /** Every entry, sorted by name like the harnesses they provide. */
@@ -104,18 +106,20 @@ export class PluginService extends Service {
   }
 
   /** Enable or disable an entry through the loader, which writes `plugins.yml` back. */
-  async setEnabled(id: string, enabled: boolean) {
-    const tree = this.find(id);
-    if (this.fileError) throw new AppError('precondition_failed', 'plugins.yml 有错误，修正后才能启用或停用插件');
-    if (this.patchError) {
-      throw new AppError('precondition_failed', 'plugins.patch.yml 有错误，修正后才能启用或停用插件');
-    }
-    if (!this.switchable(id)) {
-      throw new AppError('precondition_failed', '这个插件是否启用由 plugins.patch.yml 决定，请在其中修改');
-    }
-    await tree.update(id, { disabled: enabled ? null : true });
-    await tree.flush();
-    this.changed();
+  setEnabled(id: string, enabled: boolean) {
+    return this.enqueue(async () => {
+      const tree = this.find(id);
+      if (this.fileError) throw new AppError('precondition_failed', 'plugins.yml 有错误，修正后才能启用或停用插件');
+      if (this.patchError) {
+        throw new AppError('precondition_failed', 'plugins.patch.yml 有错误，修正后才能启用或停用插件');
+      }
+      if (!this.switchable(id)) {
+        throw new AppError('precondition_failed', '这个插件是否启用由 plugins.patch.yml 决定，请在其中修改');
+      }
+      await tree.update(id, { disabled: enabled ? null : true });
+      await tree.flush();
+      this.changed();
+    });
   }
 
   /** Fires whenever the list or the state of a plugin may have changed. */
@@ -127,11 +131,11 @@ export class PluginService extends Service {
     }
   }
 
-  private mount() {
-    this.mounting ??= this.mountTree().finally(() => {
-      this.mounting = undefined;
-    });
-    return this.mounting;
+  /** Serialize mutations and reloads of the underlying Include tree. */
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(operation);
+    this.queue = run.catch(() => {});
+    return run;
   }
 
   private async mountTree() {
@@ -150,34 +154,46 @@ export class PluginService extends Service {
         return plugin;
       }
     }
-    this.treeFiber = await this.ctx.plugin(PluginTree, {
-      path: pathToFileURL(this.options.path).href,
-      initial: [...this.builtins.values()].map(entryOf),
-      patches: this.patches,
-    });
-    await this.addMissing();
-    this.changed();
+    try {
+      this.treeFiber = await this.ctx.plugin(PluginTree, {
+        path: pathToFileURL(this.options.path).href,
+        initial: [...this.builtins.values()].map(entryOf),
+        patches: this.patches,
+      });
+      await this.addMissing();
+      this.changed();
+    } catch (error) {
+      const fiber = this.treeFiber;
+      this.tree = undefined;
+      this.treeFiber = undefined;
+      if (fiber) await fiber.dispose().catch(() => {});
+      throw error;
+    }
   }
 
   /** `plugins.yml` changed: apply it, or load the plugins if it was what kept them from loading. */
-  private async reloadEntries() {
-    this.fileError = errorOf(await this.readEntries());
-    if (this.tree) await this.tree.refresh();
-    else if (!this.fileError && !this.patchError) await this.mount();
-    this.changed();
+  private reloadEntries() {
+    return this.enqueue(async () => {
+      this.fileError = errorOf(await this.readEntries());
+      if (this.tree) await this.tree.refresh();
+      else if (!this.fileError && !this.patchError) await this.mountTree();
+      this.changed();
+    });
   }
 
   /** `plugins.patch.yml` changed: apply the new patches in place, keeping entries whose options did not change. */
-  private async reloadPatches() {
-    await this.readPatches();
-    if (!this.patchError) {
-      if (this.tree && this.treeFiber) {
-        await this.treeFiber.update({ ...this.tree.config, patches: this.patches }, true);
-      } else if (!this.fileError) {
-        await this.mount();
+  private reloadPatches() {
+    return this.enqueue(async () => {
+      await this.readPatches();
+      if (!this.patchError) {
+        if (this.tree && this.treeFiber) {
+          await this.treeFiber.update({ ...this.tree.config, patches: this.patches }, true);
+        } else if (!this.fileError) {
+          await this.mountTree();
+        }
       }
-    }
-    this.changed();
+      this.changed();
+    });
   }
 
   private async readPatches() {
@@ -287,14 +303,17 @@ export class PluginService extends Service {
     const timers = new Map<string, NodeJS.Timeout>();
     const watchers = [...new Set([...handlers.keys()].map((path) => dirname(path)))].map((dir) => {
       const watcher = watch(dir, (_event, name) => {
-        const path = [...handlers.keys()].find((file) => dirname(file) === dir && basename(file) === name);
-        const handler = path && handlers.get(path);
-        if (!path || !handler) return;
-        clearTimeout(timers.get(path));
-        const timer = setTimeout(() => {
-          handler().catch((error: unknown) => this.logger.warn('Failed to apply %s', path, error));
-        }, reloadDelayMs);
-        timers.set(path, timer);
+        // Some platforms pass null for the filename; reload every watched file in that directory.
+        const matched = [...handlers.entries()].filter(
+          ([file]) => dirname(file) === dir && (!name || basename(file) === name),
+        );
+        for (const [path, handler] of matched) {
+          clearTimeout(timers.get(path));
+          const timer = setTimeout(() => {
+            handler().catch((error: unknown) => this.logger.warn('Failed to apply %s', path, error));
+          }, reloadDelayMs);
+          timers.set(path, timer);
+        }
       });
       watcher.on('error', (error) => this.logger.warn('Stopped watching %s', dir, error));
       return watcher;
@@ -333,8 +352,8 @@ async function readList<T>(path: string): Promise<ListResult<T>> {
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
-  if (!Array.isArray(value)) return { error: 'The file must be a list' };
+  if (!Array.isArray(value)) return { error: '文件顶层必须是列表' };
   const index = value.findIndex((item) => typeof item !== 'object' || item === null || Array.isArray(item));
-  if (index >= 0) return { error: `Item ${index + 1} must be a mapping` };
+  if (index >= 0) return { error: `第 ${index + 1} 项必须是映射对象` };
   return { list: value };
 }

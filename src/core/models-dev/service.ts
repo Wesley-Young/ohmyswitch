@@ -10,6 +10,7 @@ import { catalogEntry, ModelsDevIndex, modelsDevUrl, parseModelsDev } from './ca
 import { readFile } from 'node:fs/promises';
 
 const maxAgeMs = 60 * 60 * 1000;
+const retryAfterFailureMs = 10 * 60 * 1000;
 const maxBytes = 32 * 1024 * 1024;
 
 const cacheFile = z.object({
@@ -38,8 +39,8 @@ interface Snapshot {
 }
 
 /**
- * The models.dev catalog, reduced and cached on disk for a day. When a refresh fails, a stale copy is used;
- * only a failure with no copy at all is an error.
+ * The models.dev catalog, reduced and cached on disk for an hour. When a refresh fails, a stale copy is used with a
+ * backoff window; only a failure with no copy at all is an error.
  */
 export class ModelsDevService extends Service {
   static readonly inject = ['http'];
@@ -48,6 +49,7 @@ export class ModelsDevService extends Service {
   private readonly path: string;
   private snapshot: Snapshot | undefined;
   private loadedFromDisk = false;
+  private failedAt: number | undefined;
   private pending: Promise<ModelsDevIndex> | undefined;
 
   constructor(ctx: Context, options: ModelsDevOptions) {
@@ -68,10 +70,15 @@ export class ModelsDevService extends Service {
       this.loadedFromDisk = true;
       this.snapshot ??= await this.readCache();
     }
-    if (this.snapshot && Date.now() - this.snapshot.fetchedAt < maxAgeMs) return this.snapshot.index;
+    const now = Date.now();
+    if (this.snapshot && now - this.snapshot.fetchedAt < maxAgeMs) return this.snapshot.index;
+    if (this.snapshot && this.failedAt !== undefined && now - this.failedAt < retryAfterFailureMs) {
+      return this.snapshot.index;
+    }
     try {
       const entries = await this.download();
       const fetchedAt = new Date();
+      this.failedAt = undefined;
       this.snapshot = { fetchedAt: fetchedAt.getTime(), index: new ModelsDevIndex(entries) };
       const file: z.infer<typeof cacheFile> = { version: 2, fetchedAt: fetchedAt.toISOString(), entries };
       await writeFileAtomic(this.path, JSON.stringify(file)).catch((error: unknown) =>
@@ -80,6 +87,7 @@ export class ModelsDevService extends Service {
       return this.snapshot.index;
     } catch (error) {
       if (this.snapshot) {
+        this.failedAt = Date.now();
         this.logger.warn('Failed to refresh models.dev, using the cached copy', error);
         return this.snapshot.index;
       }

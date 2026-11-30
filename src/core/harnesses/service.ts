@@ -45,6 +45,8 @@ interface Registration {
   readingUsage?: Promise<UsageScan>;
   harness: HarnessDescriptor;
   usageCache: Map<string, CachedUsage>;
+  /** Serializes apply calls for this harness so concurrent new-key allocation never collides. */
+  applyQueue: Promise<unknown>;
   /** Edits of this harness's files in flight, which unregistering waits for. */
   running: Set<Promise<unknown>>;
 }
@@ -74,7 +76,12 @@ export class HarnessService extends Service {
   register(harness: HarnessDescriptor) {
     if (!harnessId.safeParse(harness.id).success) throw new Error(`Invalid harness id "${harness.id}"`);
     if (this.registrations.has(harness.id)) throw new AppError('conflict', `已有另一个插件提供 ${harness.name}`);
-    const registration: Registration = { harness, running: new Set(), usageCache: new Map() };
+    const registration: Registration = {
+      harness,
+      running: new Set(),
+      usageCache: new Map(),
+      applyQueue: Promise.resolve(),
+    };
     return this.ctx.effect(
       () => {
         this.registrations.set(harness.id, registration);
@@ -179,10 +186,17 @@ export class HarnessService extends Service {
    * file already has an entry with that key that ohmyswitch does not own, `replace` must confirm taking it over.
    */
   apply(providerId: string, harnessId: HarnessId, replace: boolean) {
-    return this.track(harnessId, (harness) => this.applyTo(providerId, harness, replace));
+    return this.track(harnessId, (harness) => {
+      const registration = this.registrations.get(harnessId);
+      if (!registration) return Promise.reject(new AppError('not_found', '不支持这个 Harness'));
+      const run = registration.applyQueue.then(() => this.applyTo(providerId, harness, replace));
+      registration.applyQueue = run.catch(() => {});
+      return run;
+    });
   }
 
   private async applyTo(providerId: string, harness: HarnessDescriptor, replace: boolean) {
+    await this.ctx.store.refresh();
     const harnessId = harness.id;
     const provider = this.effective(this.provider(providerId));
     if (!(await isDirectory(harness.homeDir(this.environment)))) {
