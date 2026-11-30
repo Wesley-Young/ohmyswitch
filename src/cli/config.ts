@@ -13,6 +13,7 @@ export interface CliConfig {
   /** Home directory used to locate harness configs. */
   home: string;
   env: Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
 }
 
 /** When run from source, the version of the checkout. */
@@ -33,5 +34,6 @@ export function loadConfig(): CliConfig {
     dirs: appDirs(home, process.env, process.platform),
     home,
     env: { ...process.env },
+    platform: process.platform,
   };
 }

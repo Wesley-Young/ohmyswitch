@@ -16,6 +16,7 @@ export interface AppConfig {
   /** Home directory used to locate harness configs. */
   home: string;
   env: Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
 }
 
 const dirs = () => appDirs(homedir(), process.env, process.platform);
@@ -39,5 +40,6 @@ export function loadConfig(): AppConfig {
     rendererDevUrl: app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL,
     home,
     env: { ...process.env },
+    platform: process.platform,
   };
 }

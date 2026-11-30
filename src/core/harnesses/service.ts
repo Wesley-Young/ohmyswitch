@@ -1,4 +1,4 @@
-import { type Context, Service } from 'cordis';
+import { type Context, type Logger, Service } from 'cordis';
 import { z } from 'zod';
 
 import { AppError } from '#core/errors.ts';
@@ -31,6 +31,7 @@ export const harnessOptions = z.object({
   /** Home directory used to locate harness configs. */
   home: z.string(),
   env: z.record(z.string(), z.string().optional()),
+  platform: z.custom<NodeJS.Platform>((value) => typeof value === 'string'),
 });
 
 export type HarnessOptions = z.infer<typeof harnessOptions>;
@@ -55,12 +56,14 @@ interface Registration {
 export class HarnessService extends Service {
   static readonly inject = ['store', 'modelsDev'];
   static readonly Config = harnessOptions;
+  private readonly logger: Logger;
   private readonly environment: HarnessEnvironment;
   private readonly editor = new ConfigEditor();
   private readonly registrations = new Map<HarnessId, Registration>();
 
   constructor(ctx: Context, options: HarnessOptions) {
     super(ctx, 'harnesses');
+    this.logger = ctx.logger('harnesses');
     this.environment = options;
   }
 
@@ -85,10 +88,11 @@ export class HarnessService extends Service {
   }
 
   async usage(days: number | null) {
-    const until = new Date();
     const sources = await Promise.all(
-      [...this.registrations.values()].map((registration) =>
-        this.track(registration.harness.id, async (harness) => {
+      this.harnesses().map((descriptor) =>
+        this.track(descriptor.id, async (harness) => {
+          const registration = this.registrations.get(harness.id);
+          if (!registration) return { name: harness.name, records: [], incomplete: false };
           registration.readingUsage ??= this.scanUsage(registration).finally(() => {
             registration.readingUsage = undefined;
           });
@@ -97,17 +101,22 @@ export class HarnessService extends Service {
         }),
       ),
     );
-    return usageReport(sources, days, until);
+    return usageReport(sources, days, new Date());
   }
 
   private async scanUsage(registration: Registration) {
-    const scan = new UsageScan(registration.usageCache);
+    const scan = new UsageScan(registration.usageCache, (source, error) => {
+      this.logger.warn(`Failed to read ${registration.harness.id} usage from ${source}`, error);
+    });
+    let crashed = false;
     try {
       await registration.harness.readUsage?.(this.environment, scan);
-    } catch {
-      scan.incomplete = true;
+    } catch (error) {
+      crashed = true;
+      scan.fail(registration.harness.id, error);
     }
-    registration.usageCache = scan.cache;
+    // Preserve the prior cache if traversal threw before scanning files.
+    if (!crashed || scan.cache.size > 0) registration.usageCache = scan.cache;
     return scan;
   }
 

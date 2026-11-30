@@ -22,24 +22,26 @@ const buckets = {
 function Breakdown({ row }: { row: Model }) {
   return (
     <div className="grid grid-cols-2 gap-x-10 rounded-md bg-muted/40 px-4 py-3 text-sm">
-      <div>
+      <div className="min-w-0">
         <h3 className="mb-2 font-medium">按 Harness</h3>
         <dl className="space-y-1">
           {row.harnesses.map(({ name, totals }) => (
             <div className="flex justify-between gap-2" key={name}>
-              <dt>{name}</dt>
-              <dd>{format(totals.total)}</dd>
+              <dt className="truncate" title={name}>
+                {name}
+              </dt>
+              <dd className="shrink-0 font-mono">{format(totals.total)}</dd>
             </div>
           ))}
         </dl>
       </div>
-      <div>
+      <div className="min-w-0">
         <h3 className="mb-2 font-medium">token 构成</h3>
         <dl className="space-y-1">
           {(Object.keys(buckets) as (keyof typeof buckets)[]).map((key) => (
             <div key={key} className="flex justify-between gap-2">
-              <dt>{buckets[key]}</dt>
-              <dd>{format(row.totals[key])}</dd>
+              <dt className="truncate">{buckets[key]}</dt>
+              <dd className="shrink-0 font-mono">{format(row.totals[key])}</dd>
             </div>
           ))}
         </dl>
@@ -92,9 +94,9 @@ function Ranking({ report }: { report: Report }) {
                         </span>
                       </Button>
                     </td>
-                    <td className="px-3">{format(row.totals.total)}</td>
-                    <td className="px-3">{percent(row.totals.total, report.totals.total)}</td>
-                    <td className="px-4">{format(row.totals.cacheRead)}</td>
+                    <td className="px-3 font-mono">{format(row.totals.total)}</td>
+                    <td className="px-3 font-mono">{percent(row.totals.total, report.totals.total)}</td>
+                    <td className="px-4 font-mono">{format(row.totals.cacheRead)}</td>
                   </tr>
                   {open && (
                     <tr>
@@ -130,7 +132,7 @@ export default function Usage() {
         actions={
           <select
             aria-label="统计时段"
-            className="rounded-md border bg-background px-2 py-1.5 text-sm dark:scheme-dark"
+            className="rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:scheme-dark"
             value={days ?? 'all'}
             onChange={(event) => setDays(event.target.value === 'all' ? null : Number(event.target.value))}
           >
@@ -144,8 +146,11 @@ export default function Usage() {
       </PageHeader>
       <PageContent>
         {problem && (
-          <div role="alert" className="mb-4 flex items-center justify-between rounded-lg border px-4 py-2 text-sm">
-            <span>{problem}</span>
+          <div
+            role="alert"
+            className="mb-4 flex items-center justify-between gap-4 rounded-lg border px-4 py-2 text-sm"
+          >
+            <span className={usage.isError ? 'text-destructive' : undefined}>{problem}</span>
             <Button variant="outline" size="sm" disabled={usage.isFetching} onClick={() => void usage.refetch()}>
               重试
             </Button>

@@ -24,7 +24,7 @@ export const App = {
     ctx.plugin(StoreService, { dataDir: config.dirs.data });
     ctx.plugin(ModelsDevService, { cachePath: join(config.dirs.cache, 'models-dev.json') });
     ctx.plugin(IconService, { cacheDir: join(config.dirs.cache, 'icons') });
-    ctx.plugin(HarnessService, { home: config.home, env: config.env });
+    ctx.plugin(HarnessService, { home: config.home, env: config.env, platform: config.platform });
     ctx.plugin(Loader);
     ctx.plugin(PluginService, {
       path: join(config.dirs.config, 'plugins.yml'),

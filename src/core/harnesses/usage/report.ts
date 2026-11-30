@@ -51,7 +51,7 @@ export function usageReport(sources: Source[], days: number | null, until: Date)
   for (const source of sources) {
     const seen = new Set<string>();
     for (const { time, model, tokens, identity } of source.records) {
-      if (!Number.isFinite(time) || time < lowerBound || time > until.getTime() || !tokens.total) continue;
+      if (!Number.isFinite(time) || time <= 0 || time < lowerBound || time > until.getTime() || !tokens.total) continue;
       if (identity && seen.has(identity)) continue;
       if (identity) seen.add(identity);
       earliest = Math.min(earliest, time);
@@ -73,7 +73,7 @@ export function usageReport(sources: Source[], days: number | null, until: Date)
       id,
       totals: row.totals,
       harnesses: Array.from(row.harnesses, ([name, totals]) => ({ name, totals })).sort(
-        (a, b) => b.totals.total - a.totals.total,
+        (a, b) => b.totals.total - a.totals.total || a.name.localeCompare(b.name),
       ),
     })).sort((a, b) => b.totals.total - a.totals.total || (a.id ?? '').localeCompare(b.id ?? '')),
     incompleteSources: sources.filter((source) => source.incomplete).map((source) => source.name),

@@ -8,7 +8,9 @@ import { queryClient, trpc } from './trpc';
 export const refreshProviders = () =>
   Promise.all([
     queryClient.invalidateQueries(trpc.providers.pathFilter()),
-    queryClient.invalidateQueries(trpc.harnesses.pathFilter()),
+    // Leave harnesses.usage alone: provider edits do not change local transcript/database usage.
+    queryClient.invalidateQueries(trpc.harnesses.list.queryFilter()),
+    queryClient.invalidateQueries(trpc.harnesses.applications.queryFilter()),
     // The icon source follows the Base URL and the icon field.
     queryClient.invalidateQueries(trpc.icons.pathFilter()),
   ]);

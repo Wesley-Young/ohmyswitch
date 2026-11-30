@@ -12,10 +12,11 @@ export const harnessId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 
 export type HarnessId = z.infer<typeof harnessId>;
 
-/** Where a harness looks for its configuration: the user's home and environment variables. */
+/** Where a harness looks for its configuration: the user's home, environment variables, and platform. */
 export interface HarnessEnvironment {
   home: string;
   env: Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
 }
 
 /** One file a provider is written into, and how ohmyswitch's entries in it are read and written. */

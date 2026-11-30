@@ -1,6 +1,6 @@
 import type { HarnessEnvironment } from '#core/harnesses/types.ts';
-import { count, modelId, type UsageScan } from '#core/harnesses/usage/files.ts';
-import { readDatabase } from '#core/harnesses/usage/sqlite.ts';
+import { count, modelId, timestamp, type UsageScan } from '#core/harnesses/usage/files.ts';
+import type { UsageRecord } from '#core/harnesses/usage/report.ts';
 import { resolveDirOverride } from '#core/paths.ts';
 
 import { join, resolve } from 'node:path';
@@ -36,7 +36,10 @@ const auxiliaryEvents = `
 export async function readOpenCodeUsage({ home, env }: HarnessEnvironment, scan: UsageScan) {
   if (env.OPENCODE_DB === ':memory:') return;
   const data = join(resolveDirOverride(home, env.XDG_DATA_HOME) ?? join(home, '.local', 'share'), 'opencode');
-  await readDatabase(resolve(data, env.OPENCODE_DB || 'opencode.db'), (db) => {
+  const dbPath = env.OPENCODE_DB
+    ? resolve(data, resolveDirOverride(home, env.OPENCODE_DB) ?? env.OPENCODE_DB)
+    : join(data, 'opencode.db');
+  await scan.database(dbPath, (db) => {
     const tables = new Set(
       db
         .prepare("SELECT name FROM sqlite_master WHERE type='table'")
@@ -44,22 +47,25 @@ export async function readOpenCodeUsage({ home, env }: HarnessEnvironment, scan:
         .map((row) => row.name),
     );
     const v2 = tables.has('session_v2') && tables.has('session_message');
-    const sources = v2 ? [messages] : [legacyMessages];
+    const sources = v2 ? [messages] : tables.has('message') ? [legacyMessages] : [];
+    if (!sources.length) return [];
     if (v2 && tables.has('event')) sources.push(auxiliaryEvents);
     const query = db.prepare(`WITH usage(time, model, tokens) AS (${sources.join(' UNION ALL ')})
       SELECT time, model, json_extract(tokens,'$.input') AS input, json_extract(tokens,'$.output') AS output,
         json_extract(tokens,'$.reasoning') AS reasoning, json_extract(tokens,'$.cache.read') AS cacheRead,
         json_extract(tokens,'$.cache.write') AS cacheWrite FROM usage WHERE tokens IS NOT NULL`);
+    const records: UsageRecord[] = [];
     for (const row of query.iterate()) {
       const input = count(row.input);
       const output = count(row.output) + count(row.reasoning);
       const cacheRead = count(row.cacheRead);
       const cacheWrite = count(row.cacheWrite);
-      scan.records.push({
-        time: Number(row.time),
+      records.push({
+        time: timestamp(row.time),
         model: modelId(row.model),
         tokens: { input, output, cacheRead, cacheWrite, total: input + output + cacheRead + cacheWrite },
       });
     }
+    return records;
   });
 }
