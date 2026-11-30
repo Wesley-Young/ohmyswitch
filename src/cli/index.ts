@@ -4,8 +4,6 @@ import { Output } from './framework/output.ts';
 import { runCli } from './framework/run.ts';
 import { CliSession } from './session.ts';
 
-import { setGlobalProxyFromEnv } from 'node:http';
-
 /** Proxy support for fetch at runtime arrived in this release. */
 const minimumNode = [24, 14] as const;
 
@@ -20,6 +18,7 @@ async function main() {
     output.error(`oms needs Node.js ${minimumNode.join('.')} or later; this is ${process.versions.node}.`);
     return 1;
   }
+  const { setGlobalProxyFromEnv } = await import('node:http');
   const config = loadConfig();
   setGlobalProxyFromEnv(config.env);
   return runCli(commands, process.argv.slice(2), {

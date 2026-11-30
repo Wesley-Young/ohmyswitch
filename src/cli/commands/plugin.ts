@@ -43,9 +43,15 @@ const list = command({
   },
 });
 
+function assertPluginsReadable(plugins: PluginList) {
+  const broken = plugins.fileError ? plugins.path : plugins.patchError ? plugins.patchPath : undefined;
+  if (broken) throw new CliError('precondition_failed', `${broken} has errors; fix it first`);
+}
+
 async function pluginChoices(scope: Scope): Promise<Choice<PluginEntry>[]> {
-  const { entries } = await (await scope.services()).plugins.list();
-  return entries.map((entry) => ({
+  const plugins = await (await scope.services()).plugins.list();
+  assertPluginsReadable(plugins);
+  return plugins.entries.map((entry) => ({
     value: entry,
     keys: [entry.id, entry.title, entry.name],
     label: entry.title,
@@ -71,9 +77,7 @@ function switchCommand(enabled: boolean) {
     },
     async run({ plugin }, scope) {
       const ctx = await scope.services();
-      const plugins = await ctx.plugins.list();
-      const broken = plugins.fileError ? plugins.path : plugins.patchError ? plugins.patchPath : undefined;
-      if (broken) throw new CliError('precondition_failed', `${broken} has errors; fix it first`);
+      assertPluginsReadable(await ctx.plugins.list());
       await ctx.plugins.setEnabled(plugin.id, enabled);
       return { id: plugin.id, title: plugin.title, enabled };
     },

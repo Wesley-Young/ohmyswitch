@@ -280,16 +280,44 @@ else
 fi`;
 
 const bashScript = `__oms_dequote() {
-  case $1 in
-    \\'*) local word=\${1#\\'}; printf '%s' "\${word%\\'}" ;;
-    \\"*) local word=\${1#\\"}; printf '%s' "\${word%\\"}" ;;
-    *) printf '%s' "\${1//\\\\/}" ;;
+  local word=$1
+  case $word in
+    \\'*) word=\${word#\\'}; printf '%s' "\${word%\\'}" ;;
+    \\"*)
+      word=\${word#\\"}; word=\${word%\\"}
+      local out='' i=0 len=\${#word} ch
+      while (( i < len )); do
+        ch=\${word:i:1}
+        if [[ $ch == '\\' && $((i + 1)) -lt len ]]; then
+          case \${word:i+1:1} in
+            \\"|\\\\|\\$|\\\`) out+=\${word:i+1:1}; i=$((i + 2)); continue ;;
+          esac
+        fi
+        out+=$ch
+        i=$((i + 1))
+      done
+      printf '%s' "$out"
+      ;;
+    *)
+      local out='' i=0 len=\${#word} ch
+      while (( i < len )); do
+        ch=\${word:i:1}
+        if [[ $ch == '\\' && $((i + 1)) -lt len ]]; then
+          out+=\${word:i+1:1}
+          i=$((i + 2))
+        else
+          out+=$ch
+          i=$((i + 1))
+        fi
+      done
+      printf '%s' "$out"
+      ;;
   esac
 }
 
 _oms() {
-  local cur words cword word line
-  local -a args=() lines=()
+  local cur words cword word line escaped sq="'\\\\''"
+  local -a args=()
   if declare -F _get_comp_words_by_ref >/dev/null 2>&1; then
     _get_comp_words_by_ref -n =: cur words cword
   else
@@ -300,16 +328,22 @@ _oms() {
   for word in "\${words[@]:1:cword}"; do
     args+=("$(__oms_dequote "$word")")
   done
-  local IFS=$'\\n'
-  lines=($("\${words[0]}" ${completeRequest} "\${args[@]}" 2>/dev/null))
   COMPREPLY=()
-  for line in "\${lines[@]}"; do
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
     line=\${line%%$'\\t'*}
     case $cur in
-      [\\'\\"]*) COMPREPLY+=("$line") ;;
+      \\'*) COMPREPLY+=("'\${line//\\'/$sq}'") ;;
+      \\"*)
+        escaped=\${line//\\\\/\\\\\\\\}
+        escaped=\${escaped//\\"/\\\\\\"}
+        escaped=\${escaped//\\$/\\\\\\$}
+        escaped=\${escaped//\\\`/\\\\\\\`}
+        COMPREPLY+=("\\"$escaped\\"")
+        ;;
       *) COMPREPLY+=("$(printf '%q' "$line")") ;;
     esac
-  done
+  done < <("\${words[0]}" ${completeRequest} "\${args[@]}" 2>/dev/null)
   if declare -F __ltrim_colon_completions >/dev/null 2>&1; then
     __ltrim_colon_completions "$cur"
   fi

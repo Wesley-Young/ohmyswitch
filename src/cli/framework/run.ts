@@ -177,7 +177,7 @@ async function execute(command: Command, path: readonly string[], invocation: In
         values[key] = param.multiple ? [] : undefined;
         continue;
       }
-      values[key] = answer.value ?? (param.multiple ? [] : undefined);
+      values[key] = answer.value === undefined ? (param.multiple ? [] : undefined) : answer.value;
       if (answer.value !== undefined) written.set(key, answer.raws);
       continue;
     }

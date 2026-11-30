@@ -229,7 +229,7 @@ const add = command({
       vendor: values.vendor === followEndpoint ? undefined : values.vendor,
       apiKey: values.apiKey,
       iconUrl: values.iconUrl,
-      ...(fetched
+      ...(fetched && (values.allModels || fetched.models.length > 0)
         ? {
             listed: fetched.models,
             selected: values.allModels ? fetched.models.map((model) => model.id) : values.models,

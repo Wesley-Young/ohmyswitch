@@ -299,10 +299,12 @@ const review = command({
   summary: "Review how the provider's model list changed",
   params: {
     provider: providerParam(),
+    ignore: flag({ summary: 'Take none of the changes, and do not offer them again' }),
     add: selectMany({
       summary: 'New models to add',
       placeholder: 'model',
       optional: true,
+      ask: (values) => !values.ignore,
       // Listed by the provider over the network: too slow for shell completion.
       complete: false,
       choices: async (scope) => (await changes(scope)).added.map(modelChoice),
@@ -311,15 +313,18 @@ const review = command({
       summary: 'Models no longer listed to remove',
       placeholder: 'model',
       optional: true,
+      ask: (values) => !values.ignore,
       // Listed by the provider over the network: too slow for shell completion.
       complete: false,
       choices: async (scope) => (await changes(scope)).removed.map(modelChoice),
       // Like the GUI: models that are gone start out ticked.
       initial: async (scope) => (await changes(scope)).removed.map((model) => model.id),
     }),
-    ignore: flag({ summary: 'Take none of the changes, and do not offer them again' }),
   },
-  async run({ provider, add, remove, ignore }, scope) {
+  async run({ provider, ignore, add, remove }, scope) {
+    if (ignore && (add.length || remove.length)) {
+      throw new CliError('usage', 'Pass either --ignore or --add/--remove', 'Run "oms model review --help" for usage.');
+    }
     const ctx = await scope.services();
     const found = await changes(scope);
     const pending = { added: found.added.map((model) => model.id), removed: found.removed.map((model) => model.id) };

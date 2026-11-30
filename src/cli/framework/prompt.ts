@@ -153,28 +153,38 @@ async function choicesOf(param: ParamSpec, required: boolean, scope: Scope) {
 }
 
 const optionOf = (choice: Choice<unknown>, index: number) => ({
-  value: index,
+  // String keys stay truthy for index 0, which clack's autocomplete checks with truthiness.
+  value: String(index),
   label: choice.label,
   hint: choice.disabled ?? choice.hint,
   disabled: Boolean(choice.disabled),
 });
 
+const requireAutocompleteMatch = (value: string | string[] | undefined) =>
+  value === undefined ? 'No matching option' : undefined;
+
 async function askOne(param: ParamSpec, required: boolean, scope: Scope): Promise<Answer> {
   const choices = await choicesOf(param, required, scope);
   if (!choices) return unchanged;
   const initial = await param.initial?.(scope);
-  const initialIndex = choices.findIndex((choice) => choice.value === initial);
-  const skip = -1;
+  const initialIndex = choices.findIndex((choice) => !choice.disabled && choice.value === initial);
+  const skip = 'skip';
   const options = choices.map(optionOf);
   if (!required && initialIndex < 0) options.push({ value: skip, label: 'Skip', hint: undefined, disabled: false });
-  const initialValue = initialIndex >= 0 ? initialIndex : undefined;
-  const index = await prompted(() =>
+  const initialValue = initialIndex >= 0 ? String(initialIndex) : undefined;
+  const selected = await prompted(() =>
     options.length > filterableFrom
-      ? prompts.autocomplete({ message: param.summary, options, initialValue, placeholder: 'Type to filter' })
+      ? prompts.autocomplete({
+          message: param.summary,
+          options,
+          initialValue,
+          placeholder: 'Type to filter',
+          validate: requireAutocompleteMatch,
+        })
       : prompts.select({ message: param.summary, options, initialValue }),
   );
-  if (index === skip || index === initialIndex) return unchanged;
-  const choice = choices[index] as Choice<unknown>;
+  if (selected === undefined || selected === skip || (!required && selected === initialValue)) return unchanged;
+  const choice = choices[Number(selected)] as Choice<unknown>;
   if (!choice.keys.length) return unchanged;
   return { value: choice.value, raws: [choice.keys[0] ?? choice.label] };
 }
@@ -198,9 +208,9 @@ async function pickSeveral<T>(
   required: boolean,
 ) {
   const options = choices.map(optionOf);
-  const initialValues = choices.flatMap((choice, index) => (ticked(choice) ? [index] : []));
+  const initialValues = choices.flatMap((choice, index) => (ticked(choice) ? [String(index)] : []));
   for (;;) {
-    const indexes = await prompted(() =>
+    const selected = await prompted(() =>
       options.length > filterableFrom
         ? prompts.autocompleteMultiselect({
             message,
@@ -211,11 +221,14 @@ async function pickSeveral<T>(
           })
         : prompts.multiselect({ message, options, initialValues, required: false }),
     );
-    if (required && !indexes.length) {
+    if (required && !selected.length) {
       prompts.log.warn('Select at least one (space toggles an option).');
       continue;
     }
-    return indexes.toSorted((a, b) => a - b).map((index) => choices[index] as Choice<T>);
+    return selected
+      .map(Number)
+      .toSorted((a, b) => a - b)
+      .map((index) => choices[index] as Choice<T>);
   }
 }
 
@@ -251,18 +264,23 @@ async function askSuggestedOne(
   required: boolean,
   suggested: Suggestions,
 ): Promise<Answer | undefined> {
-  const [skip, other] = [-1, -2];
+  const [skip, other] = ['skip', 'other'];
   const options = suggested.choices.map(optionOf);
   if (suggested.open) options.push({ value: other, label: 'Another…', hint: undefined, disabled: false });
   if (!required) options.push({ value: skip, label: 'Skip', hint: undefined, disabled: false });
-  const index = await prompted(() =>
+  const selected = await prompted(() =>
     options.length > filterableFrom
-      ? prompts.autocomplete({ message: param.summary, options, placeholder: 'Type to filter' })
+      ? prompts.autocomplete({
+          message: param.summary,
+          options,
+          placeholder: 'Type to filter',
+          validate: requireAutocompleteMatch,
+        })
       : prompts.select({ message: param.summary, options }),
   );
-  if (index === other) return undefined;
-  if (index === skip) return unchanged;
-  const raw = (suggested.choices[index] as Choice<string>).value;
+  if (selected === undefined || selected === other) return undefined;
+  if (selected === skip) return unchanged;
+  const raw = (suggested.choices[Number(selected)] as Choice<string>).value;
   return { value: parseRaw(param, raw), raws: [raw] };
 }
 
