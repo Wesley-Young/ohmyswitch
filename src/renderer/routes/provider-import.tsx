@@ -8,13 +8,13 @@ import { useHarnessFeedback } from '@/components/harness-feedback';
 import { PageContent, PageHeader } from '@/components/page';
 import type { ProviderValues } from '@/components/provider-fields';
 import { ProviderForm, toPayload } from '@/components/provider-form';
+import { QueryError } from '@/components/query-error';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Field, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { refreshProviders } from '@/lib/cache';
 import { endpoints } from '@/lib/endpoints';
-import { formError, type RouterOutputs, trpc } from '@/lib/trpc';
+import { type RouterOutputs, trpc } from '@/lib/trpc';
 
 type Pending = NonNullable<RouterOutputs['deepLinks']['pending']>;
 type Match = NonNullable<Pending['match']>;
@@ -24,18 +24,23 @@ const shownModels = 24;
 
 export default function ProviderImport() {
   const pending = useQuery(trpc.deepLinks.pending.queryOptions(undefined, { staleTime: 0 }));
+  // Called after leaving the page. The cached pending import is not refreshed here: that would redirect this
+  // page while it navigates elsewhere, and the page reloads it whenever it mounts.
+  const dismiss = useMutation(trpc.deepLinks.dismiss.mutationOptions());
+  const item = pending.data;
+  const dismissCurrent = item ? () => dismiss.mutate({ id: item.id }) : undefined;
 
   return (
     <>
-      <PageHeader title="导入供应商" backTo="/providers" />
+      <PageHeader title="导入供应商" backTo="/providers" onBack={dismissCurrent} />
       <PageContent>
-        {pending.isPending ? (
+        {pending.isPending || (pending.isFetching && !item) ? (
           <FormSkeleton />
         ) : pending.isError ? (
-          <ErrorRow error={pending.error} onRetry={() => pending.refetch()} />
-        ) : pending.data ? (
+          <QueryError error={pending.error} onRetry={() => pending.refetch()} />
+        ) : item ? (
           // A newer link replaces the pending import; keying resets the form to it.
-          <ImportForm key={pending.data.id} pending={pending.data} />
+          <ImportForm key={item.id} pending={item} onDone={() => dismiss.mutate({ id: item.id })} />
         ) : (
           // Nothing to import, such as after the import was handled.
           <Navigate to="/providers" replace />
@@ -45,13 +50,9 @@ export default function ProviderImport() {
   );
 }
 
-function ImportForm({ pending }: { pending: Pending }) {
+function ImportForm({ pending, onDone }: { pending: Pending; onDone: () => void }) {
   const { match } = pending;
   const [mode, setMode] = useState<'update' | 'create'>(match ? 'update' : 'create');
-  // Called after leaving the page. The cached pending import is not refreshed here: that would redirect this
-  // page while it navigates elsewhere, and the page reloads it whenever it mounts.
-  const dismiss = useMutation(trpc.deepLinks.dismiss.mutationOptions());
-  const done = () => dismiss.mutate({ id: pending.id });
 
   return (
     <div className="grid gap-6">
@@ -77,9 +78,9 @@ function ImportForm({ pending }: { pending: Pending }) {
         </RadioGroup>
       )}
       {match && mode === 'update' ? (
-        <UpdateForm pending={pending} match={match} onDone={done} />
+        <UpdateForm pending={pending} match={match} onDone={onDone} />
       ) : (
-        <CreateForm pending={pending} onDone={done} />
+        <CreateForm pending={pending} onDone={onDone} />
       )}
     </div>
   );
@@ -149,7 +150,7 @@ function UpdateForm({ pending, match, onDone }: { pending: Pending; match: Match
   );
 
   if (connection.isPending) return <FormSkeleton />;
-  if (connection.isError) return <ErrorRow error={connection.error} onRetry={() => connection.refetch()} />;
+  if (connection.isError) return <QueryError error={connection.error} onRetry={() => connection.refetch()} />;
 
   const { draft } = pending;
   const initialValues: ProviderValues = {
@@ -190,16 +191,5 @@ function ModelIds({ ids }: { ids: string[] }) {
         {rest > 0 && <Badge variant="secondary">还有 {rest} 个</Badge>}
       </div>
     </FieldSet>
-  );
-}
-
-function ErrorRow({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm">
-      <span className="text-destructive">{formError(error)?.message}</span>
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        重试
-      </Button>
-    </div>
   );
 }

@@ -7,9 +7,10 @@ import { FormSkeleton } from '@/components/form-skeleton';
 import { useHarnessFeedback } from '@/components/harness-feedback';
 import { PageContent, PageHeader } from '@/components/page';
 import { ProviderForm, toPayload } from '@/components/provider-form';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { refreshProviders } from '@/lib/cache';
-import { formError, type RouterOutputs, trpc } from '@/lib/trpc';
+import { type RouterOutputs, trpc } from '@/lib/trpc';
 
 type Connection = RouterOutputs['providers']['connection'];
 
@@ -25,18 +26,17 @@ export default function ProviderEdit() {
         {provider.isPending ? (
           <FormSkeleton />
         ) : provider.isError ? (
-          <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm">
-            <span className="text-destructive">{formError(provider.error)?.message}</span>
-            {notFound ? (
-              <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/providers" />}>
-                返回供应商
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => provider.refetch()}>
-                重试
-              </Button>
-            )}
-          </div>
+          <QueryError
+            error={provider.error}
+            onRetry={notFound ? undefined : () => void provider.refetch()}
+            action={
+              notFound ? (
+                <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/providers" />}>
+                  返回供应商
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <EditProviderForm key={providerId} providerId={providerId} connection={provider.data} />
         )}

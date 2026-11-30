@@ -121,7 +121,11 @@ function SortableProviders({
       accessibility={{ announcements: announcements(providers), screenReaderInstructions }}
       onDragStart={({ activatorEvent }) => {
         // Capture on the list so the click after a pointer drag cannot activate a provider link.
-        if (activatorEvent instanceof PointerEvent) listRef.current?.setPointerCapture(activatorEvent.pointerId);
+        if (activatorEvent instanceof PointerEvent) {
+          try {
+            listRef.current?.setPointerCapture(activatorEvent.pointerId);
+          } catch {}
+        }
       }}
       onDragEnd={onDragEnd}
     >

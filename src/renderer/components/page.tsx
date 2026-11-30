@@ -13,6 +13,7 @@ export function PageHeader({
   title,
   actions,
   backTo,
+  onBack,
   icon,
   children,
 }: {
@@ -21,6 +22,7 @@ export function PageHeader({
   icon?: ReactNode;
   actions?: ReactNode;
   backTo?: string;
+  onBack?: () => void;
   /** Extra lines under the title. */
   children?: ReactNode;
 }) {
@@ -41,7 +43,7 @@ export function PageHeader({
               className="-ml-2"
               aria-label="返回"
               nativeButton={false}
-              render={<Link to={backTo} />}
+              render={<Link to={backTo} onClick={onBack} />}
             >
               <ArrowLeft />
             </Button>

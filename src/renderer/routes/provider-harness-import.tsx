@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
-import { useHarnessFailures } from '@/components/harness-feedback';
+import { useHarnessFailures, useHarnessName } from '@/components/harness-feedback';
 import { HarnessGlyph } from '@/components/harness-icon';
 import { PageContent, PageHeader } from '@/components/page';
+import { QueryError } from '@/components/query-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -31,12 +32,7 @@ export default function ProviderHarnessImport() {
         {imports.isPending ? (
           <Skeleton className="h-36 w-full rounded-lg" />
         ) : imports.isError ? (
-          <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm">
-            <span className="text-destructive">{formError(imports.error)?.message}</span>
-            <Button variant="outline" size="sm" onClick={() => imports.refetch()}>
-              重试
-            </Button>
-          </div>
+          <QueryError error={imports.error} onRetry={() => void imports.refetch()} />
         ) : (
           <ImportForm imports={imports.data} onStale={() => imports.refetch()} />
         )}
@@ -48,8 +44,7 @@ export default function ProviderHarnessImport() {
 function ImportForm({ imports, onStale }: { imports: Imports; onStale: () => void }) {
   const navigate = useNavigate();
   const reportFailures = useHarnessFailures();
-  const harnesses = useQuery(trpc.harnesses.list.queryOptions());
-  const nameOf = (harnessId: string) => harnesses.data?.find((harness) => harness.id === harnessId)?.name ?? harnessId;
+  const nameOf = useHarnessName();
   // Importable candidates first; the others only explain why they are left out.
   const candidates = [...imports.candidates].sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)));
   const importable = candidates.filter((candidate) => !candidate.reason);

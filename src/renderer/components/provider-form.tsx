@@ -11,6 +11,9 @@ export type ProviderPayload = Omit<ProviderValues, 'endpoint'> & { endpoint: End
 
 export const toPayload = (values: ProviderValues) => values as ProviderPayload;
 
+/** Fields rendered with inline FieldError inside ProviderFields. */
+const renderedFields = new Set(['name', 'baseUrl', 'apiKey', 'endpoint', 'iconUrl']);
+
 /** The connection form used by the add, edit and import pages. Models are managed on the provider's page. */
 export function ProviderForm({
   initialValues,
@@ -39,7 +42,9 @@ export function ProviderForm({
 }) {
   const [values, setValues] = useState(initialValues);
   const failure = formError(error);
-  const formLevelError = failure && !Object.keys(failure.fields).length ? failure.message : undefined;
+  const fieldKeys = failure ? Object.keys(failure.fields) : [];
+  const hasUnrenderedFieldError = fieldKeys.some((key) => !renderedFields.has(key));
+  const formLevelError = failure && (!fieldKeys.length || hasUnrenderedFieldError) ? failure.message : undefined;
 
   return (
     <form

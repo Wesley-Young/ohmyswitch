@@ -4,7 +4,9 @@ import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast } from 'sonner';
 
-import { HarnessIcon, type HarnessId } from '@/components/harness-icon';
+import { useHarnessName } from '@/components/harness-feedback';
+import { HarnessIcon } from '@/components/harness-icon';
+import { QueryError } from '@/components/query-error';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +18,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -45,8 +48,7 @@ export function HarnessApplications({ providerId, endpoint }: { providerId: stri
   const [showMissing, setShowMissing] = useState(false);
 
   const applied = applications.data?.[providerId] ?? [];
-  const nameOf = (harnessId: HarnessId) =>
-    harnesses.data?.find((harness) => harness.id === harnessId)?.name ?? harnessId;
+  const nameOf = useHarnessName();
 
   const apply = useMutation(
     trpc.harnesses.apply.mutationOptions({
@@ -130,19 +132,13 @@ export function HarnessApplications({ providerId, endpoint }: { providerId: stri
   if (harnesses.isPending || applications.isPending) return section(<Skeleton className="h-28 w-full rounded-lg" />);
   if (harnesses.isError || applications.isError) {
     return section(
-      <div className="flex items-center justify-between rounded-lg border px-4 py-3 text-sm">
-        <span className="text-destructive">{formError(harnesses.error ?? applications.error)?.message}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            void harnesses.refetch();
-            void applications.refetch();
-          }}
-        >
-          重试
-        </Button>
-      </div>,
+      <QueryError
+        error={harnesses.error ?? applications.error}
+        onRetry={() => {
+          void harnesses.refetch();
+          void applications.refetch();
+        }}
+      />,
     );
   }
 
@@ -203,6 +199,16 @@ export function HarnessApplications({ providerId, endpoint }: { providerId: stri
       </li>
     );
   };
+
+  if (!harnesses.data.length) {
+    return section(
+      <Empty className="border py-8">
+        <EmptyHeader>
+          <EmptyTitle className="text-sm">没有已启用的 Harness</EmptyTitle>
+        </EmptyHeader>
+      </Empty>,
+    );
+  }
 
   // A harness the provider is applied to stays in the main list even if it has since been uninstalled.
   const visible = harnesses.data.filter(

@@ -1,17 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { cn } from 'cn';
-import { Brain, FileText, ImageIcon, MoreHorizontal, RefreshCw, Trash2, WrenchOff } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { MoreHorizontal, RefreshCw, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useHarnessFeedback } from '@/components/harness-feedback';
+import { ModelChangesDialog } from '@/components/model-changes-dialog';
 import { ModelDetailsDialog } from '@/components/model-details-dialog';
 import { ModelEditDialog } from '@/components/model-edit-dialog';
-import { ModelTitle, TokenLimits } from '@/components/model-meta';
+import { ModelFacts } from '@/components/model-facts';
+import { ModelTitle } from '@/components/model-meta';
+import { ModelPickerDialog } from '@/components/model-picker-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,19 +19,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { refreshFetchedModels, refreshProviders } from '@/lib/cache';
-import {
-  applyModelOverride,
-  formatTokens,
-  inputLabels,
-  type Model,
-  type ModelInput,
-  type ModelOverride,
-  modelFieldLabels,
-  optionalInputs,
-} from '@/lib/models';
+import { applyModelOverride, type Model, type ModelOverride, modelFieldLabels } from '@/lib/models';
 import { formError, trpc } from '@/lib/trpc';
 
 /**
@@ -57,6 +46,7 @@ export function ProviderModels({
   const [editing, setEditing] = useState<Model>();
   const [editOpen, setEditOpen] = useState(false);
   const [detailsId, setDetailsId] = useState<string>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const effectiveById = useMemo(() => new Map(effectiveModels.map((model) => [model.id, model])), [effectiveModels]);
@@ -93,6 +83,7 @@ export function ProviderModels({
     trpc.providers.pickModels.mutationOptions({
       onSuccess: async (saved) => {
         await refreshProviders();
+        setPicking(false);
         report(`已保存 ${saved.modelCount} 个模型`, saved);
       },
       onError: (error) => toast.error(formError(error)?.message),
@@ -111,6 +102,7 @@ export function ProviderModels({
         // Editing starts from the details dialog, so it returns there, once it shows the saved values.
         setEditOpen(false);
         setDetailsId(modelId);
+        setDetailsOpen(true);
         report(Object.keys(override).length ? '已保存供应商覆盖' : '已恢复继承', saved);
       },
     }),
@@ -211,7 +203,13 @@ export function ProviderModels({
             return (
               <li key={model.id} className="flex items-center gap-4 py-2.5 pr-2 pl-4">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <ModelTitle model={effective} onOpen={() => setDetailsId(model.id)} />
+                  <ModelTitle
+                    model={effective}
+                    onOpen={() => {
+                      setDetailsId(model.id);
+                      setDetailsOpen(true);
+                    }}
+                  />
                   {Object.hasOwn(globalModelOverrides, model.id) && (
                     <Badge variant="outline" title={overrideFields(globalModelOverrides[model.id])}>
                       全局覆盖
@@ -259,13 +257,11 @@ export function ProviderModels({
           detailsId && Object.hasOwn(globalModelOverrides, detailsId) ? globalModelOverrides[detailsId] : {}
         }
         providerOverride={detailsId && Object.hasOwn(modelOverrides, detailsId) ? modelOverrides[detailsId] : {}}
-        open={detailsId !== undefined}
-        onOpenChange={(open) => {
-          if (!open) setDetailsId(undefined);
-        }}
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
         editDisabled={pending}
         onEdit={(model) => {
-          setDetailsId(undefined);
+          setDetailsOpen(false);
           setOverride.reset();
           setEditing(model);
           setEditOpen(true);
@@ -286,7 +282,10 @@ export function ProviderModels({
         error={setOverride.error ? formError(setOverride.error)?.message : undefined}
         onOpenChange={(open) => {
           setEditOpen(open);
-          if (!open && editing) setDetailsId(editing.id);
+          if (!open && editing) {
+            setDetailsId(editing.id);
+            setDetailsOpen(true);
+          }
         }}
         onSave={(override) => {
           if (editing) setOverride.mutate({ providerId, modelId: editing.id, override });
@@ -310,250 +309,13 @@ export function ProviderModels({
       <ModelPickerDialog
         title={`从 ${providerName} 选择模型`}
         open={picking}
+        pending={pickModels.isPending}
         onOpenChange={setPicking}
         remote={fetchModels.data?.models ?? []}
         current={models}
         onConfirm={(selected) => pickModels.mutate({ providerId, listed: fetchModels.data?.models ?? [], selected })}
       />
     </section>
-  );
-}
-
-/**
- * A model's capabilities and token limits as fixed-width columns, so they line up from row to row. Every slot is
- * always rendered; a missing tool call slot stays empty, since nearly every model supports it.
- */
-function ModelFacts({ model, compact = false }: { model: Model; compact?: boolean }) {
-  const supports = (input: ModelInput) => (model.input === undefined ? undefined : model.input.includes(input));
-  return (
-    <span
-      className={cn(
-        'flex shrink-0',
-        compact
-          ? 'flex-col items-end gap-1 @max-[350px]:flex-row @max-[350px]:items-center @max-[350px]:gap-3'
-          : 'items-center gap-4',
-      )}
-    >
-      <span className="flex items-center gap-2">
-        {model.toolCall === false ? (
-          <Fact label="不支持工具调用" className="text-destructive">
-            <WrenchOff />
-          </Fact>
-        ) : (
-          !compact && <span className="size-4" />
-        )}
-        <Capability label={modelFieldLabels.reasoning} value={model.reasoning}>
-          <Brain />
-        </Capability>
-        <Capability label="图片输入" value={supports('image')}>
-          <ImageIcon />
-        </Capability>
-        <Capability label=" PDF 输入" /* manual pan-gu */ value={supports('pdf')}>
-          <FileText />
-        </Capability>
-      </span>
-      <TokenLimits contextWindow={model.contextWindow} maxOutput={model.maxOutput} compact={compact} />
-    </span>
-  );
-}
-
-function Capability({ label, value, children }: { label: string; value: boolean | undefined; children: ReactNode }) {
-  return (
-    <Fact
-      label={value === undefined ? `${label}：未知` : `${value ? '支持' : '不支持'}${label}`}
-      className={value ? 'text-muted-foreground' : 'text-muted-foreground/30'}
-    >
-      {children}
-    </Fact>
-  );
-}
-
-/** A compact fact whose meaning is given by its tooltip and accessible name. */
-function Fact({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <Tooltip>
-      {/* A hint, not an action: it stays light over the list. */}
-      <TooltipTrigger
-        render={<span role="img" aria-label={label} />}
-        className={cn('flex items-center [&_svg]:size-4', className)}
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** A model's name, id and known metadata, for pickers. */
-export function ModelSummary({ model }: { model: Model }) {
-  const facts = [
-    model.contextWindow && `上下文 ${formatTokens(model.contextWindow)}`,
-    model.maxOutput && `输出 ${formatTokens(model.maxOutput)}`,
-    model.reasoning && '推理',
-    ...optionalInputs.filter((input) => model.input?.includes(input)).map((input) => inputLabels[input]),
-  ].filter((fact): fact is string => Boolean(fact));
-
-  return (
-    <div className="min-w-0 flex-1">
-      <ModelTitle model={model} />
-      {(facts.length > 0 || model.toolCall === false) && (
-        <div className="mt-1 flex flex-wrap gap-1">
-          {facts.map((fact) => (
-            <Badge key={fact} variant="outline" className="font-normal text-muted-foreground">
-              {fact}
-            </Badge>
-          ))}
-          {model.toolCall === false && (
-            <Badge variant="outline" className="font-normal text-destructive">
-              不支持工具调用
-            </Badge>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Choose which of the provider's models to keep, by id. Models the provider no longer lists are left untouched. */
-export function ModelPickerDialog({
-  title,
-  open,
-  onOpenChange,
-  remote,
-  current,
-  onConfirm,
-}: {
-  title: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  remote: Model[];
-  current: Model[];
-  onConfirm: (selected: string[]) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <ModelPicker
-          title={title}
-          remote={remote}
-          current={current}
-          onConfirm={(selected) => {
-            onConfirm(selected);
-            onOpenChange(false);
-          }}
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Mounted only while the dialog is open, so the selection starts from the current list every time. */
-function ModelPicker({
-  title,
-  remote,
-  current,
-  onConfirm,
-}: {
-  title: string;
-  remote: Model[];
-  current: Model[];
-  onConfirm: (selected: string[]) => void;
-}) {
-  const [query, setQuery] = useState('');
-  // With no models yet, start from everything the provider offers; otherwise from what is already kept.
-  const [selected, setSelected] = useState(
-    () => new Set(current.length ? current.map((model) => model.id) : remote.map((model) => model.id)),
-  );
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return remote;
-    return remote.filter((model) => `${model.id} ${model.name ?? ''}`.toLowerCase().includes(needle));
-  }, [remote, query]);
-  const selectedCount = remote.filter((model) => selected.has(model.id)).length;
-  const visibleSelected = visible.filter((model) => selected.has(model.id)).length;
-
-  const toggle = (ids: string[], checked: boolean) =>
-    setSelected((previous) => {
-      const next = new Set(previous);
-      for (const id of ids) {
-        if (checked) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
-
-  // How the choice merges with the saved models is up to the service (`pickModels`).
-  const confirm = () => onConfirm(remote.filter((model) => selected.has(model.id)).map((model) => model.id));
-
-  return (
-    <form
-      noValidate
-      className="grid min-w-0 gap-4"
-      onSubmit={(event) => {
-        // The dialog is portaled, but React still bubbles submit through the component tree; keep it here.
-        event.preventDefault();
-        event.stopPropagation();
-        confirm();
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle className="truncate">{title}</DialogTitle>
-      </DialogHeader>
-      <Input
-        type="search"
-        placeholder="搜索模型"
-        aria-label="搜索模型"
-        className="font-mono"
-        value={query}
-        autoFocus
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between gap-2 px-3 text-sm">
-          <div className="flex items-center gap-3">
-            <Checkbox
-              id="model-picker-all"
-              checked={visible.length > 0 && visibleSelected === visible.length}
-              indeterminate={visibleSelected > 0 && visibleSelected < visible.length}
-              disabled={!visible.length}
-              onCheckedChange={(checked) =>
-                toggle(
-                  visible.map((model) => model.id),
-                  checked,
-                )
-              }
-            />
-            <label htmlFor="model-picker-all">全选</label>
-          </div>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            已选 {selectedCount} / {remote.length}
-          </span>
-        </div>
-        <ul className="@container max-h-80 divide-y overflow-y-auto rounded-lg border">
-          {visible.map((model, index) => (
-            <li key={model.id} className="flex items-center gap-3 pl-3 hover:bg-muted/50">
-              <Checkbox
-                id={`model-picker-${index}`}
-                checked={selected.has(model.id)}
-                onCheckedChange={(checked) => toggle([model.id], checked)}
-              />
-              <label
-                htmlFor={`model-picker-${index}`}
-                className="grid min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 pr-3 @max-[350px]:grid-cols-1"
-              >
-                <ModelTitle model={model} stacked />
-                <ModelFacts model={model} compact />
-              </label>
-            </li>
-          ))}
-          {!visible.length && <li className="px-3 py-8 text-center text-sm text-muted-foreground">没有匹配的模型</li>}
-        </ul>
-      </div>
-      <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />}>取消</DialogClose>
-        <Button type="submit">确定</Button>
-      </DialogFooter>
-    </form>
   );
 }
 
@@ -566,162 +328,6 @@ function changesLabel(added: number, removed: number) {
 function reviewMessage(added: number, removed: number) {
   if (added && removed) return `已加入 ${added} 个模型，移除 ${removed} 个`;
   return added ? `已加入 ${added} 个模型` : `已移除 ${removed} 个模型`;
-}
-
-/**
- * Review how the provider's model list changed: pick new models to add and models no longer listed to remove.
- * Either way, the changes shown are not offered again.
- */
-function ModelChangesDialog({
-  open,
-  onOpenChange,
-  added,
-  removed,
-  pending,
-  onConfirm,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  added: Model[];
-  removed: Model[];
-  pending: boolean;
-  onConfirm: (add: Model[], remove: string[]) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <ModelChanges added={added} removed={removed} pending={pending} onConfirm={onConfirm} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Mounted only while the dialog is open: new models start unchecked, models no longer listed start checked. */
-function ModelChanges({
-  added,
-  removed,
-  pending,
-  onConfirm,
-}: {
-  added: Model[];
-  removed: Model[];
-  pending: boolean;
-  onConfirm: (add: Model[], remove: string[]) => void;
-}) {
-  const [adding, setAdding] = useState(() => new Set<string>());
-  const [removing, setRemoving] = useState(() => new Set(removed.map((model) => model.id)));
-
-  return (
-    <form
-      noValidate
-      className="grid min-w-0 gap-4"
-      onSubmit={(event) => {
-        // The dialog is portaled, but React still bubbles submit through the component tree; keep it here.
-        event.preventDefault();
-        event.stopPropagation();
-        onConfirm(
-          added.filter((model) => adding.has(model.id)),
-          removed.filter((model) => removing.has(model.id)).map((model) => model.id),
-        );
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>模型变化</DialogTitle>
-      </DialogHeader>
-      {added.length > 0 && (
-        <ChangeList
-          id="model-changes-added"
-          label="加入新增的模型"
-          models={added}
-          selected={adding}
-          onChange={setAdding}
-        />
-      )}
-      {removed.length > 0 && (
-        <ChangeList
-          id="model-changes-removed"
-          label="移除已下架的模型"
-          models={removed}
-          selected={removing}
-          onChange={setRemoving}
-        />
-      )}
-      <DialogFooter>
-        <Button type="button" variant="outline" disabled={pending} onClick={() => onConfirm([], [])}>
-          忽略
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? '正在保存…' : '确定'}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function ChangeList({
-  id,
-  label,
-  models,
-  selected,
-  onChange,
-}: {
-  id: string;
-  /** What checking a model does, such as 「加入新增的模型」. */
-  label: string;
-  models: Model[];
-  selected: ReadonlySet<string>;
-  onChange: (selected: Set<string>) => void;
-}) {
-  const count = models.filter((model) => selected.has(model.id)).length;
-  const toggle = (ids: string[], checked: boolean) => {
-    const next = new Set(selected);
-    for (const modelId of ids) {
-      if (checked) next.add(modelId);
-      else next.delete(modelId);
-    }
-    onChange(next);
-  };
-
-  return (
-    <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-2 px-3 text-sm">
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id={`${id}-all`}
-            checked={count === models.length}
-            indeterminate={count > 0 && count < models.length}
-            onCheckedChange={(checked) =>
-              toggle(
-                models.map((model) => model.id),
-                checked,
-              )
-            }
-          />
-          <label htmlFor={`${id}-all`}>{label}</label>
-        </div>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          已选 {count} / {models.length}
-        </span>
-      </div>
-      <ul className="max-h-56 divide-y overflow-y-auto rounded-lg border">
-        {models.map((model, index) => (
-          <li key={model.id} className="flex items-center gap-3 pl-3 hover:bg-muted/50">
-            <Checkbox
-              id={`${id}-${index}`}
-              checked={selected.has(model.id)}
-              onCheckedChange={(checked) => toggle([model.id], checked)}
-            />
-            <label
-              htmlFor={`${id}-${index}`}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 pr-3"
-            >
-              <ModelSummary model={model} />
-            </label>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 function overrideFields(override: ModelOverride) {

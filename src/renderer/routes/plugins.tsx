@@ -4,8 +4,8 @@ import { toast } from 'sonner';
 
 import { HarnessIcon } from '@/components/harness-icon';
 import { PageContent, PageHeader } from '@/components/page';
+import { QueryError } from '@/components/query-error';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
@@ -42,16 +42,7 @@ export default function Plugins() {
 
   const content = () => {
     if (plugins.isPending) return <Skeleton className="h-44 w-full rounded-lg" />;
-    if (plugins.isError) {
-      return (
-        <div className="flex items-center justify-between rounded-lg border px-4 py-3 text-sm">
-          <span className="text-destructive">{formError(plugins.error)?.message}</span>
-          <Button variant="outline" size="sm" onClick={() => void plugins.refetch()}>
-            重试
-          </Button>
-        </div>
-      );
-    }
+    if (plugins.isError) return <QueryError error={plugins.error} onRetry={() => void plugins.refetch()} />;
     const { entries, fileError, patchError } = plugins.data;
     const row = (entry: Entry) => (
       <li key={entry.id} className="flex items-center gap-3 px-4 py-3">

@@ -8,6 +8,7 @@ import { useHarnessName } from '@/components/harness-feedback';
 import { ModelTitle } from '@/components/model-meta';
 import { ModelOverrideFields } from '@/components/model-override-fields';
 import { PageContent, PageHeader } from '@/components/page';
+import { QueryError } from '@/components/query-error';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -111,12 +112,7 @@ export default function ModelOverrides() {
         {overrides.isPending ? (
           <Skeleton className="h-32 w-full rounded-lg" />
         ) : overrides.isError ? (
-          <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm">
-            <span className="text-destructive">{formError(overrides.error)?.message}</span>
-            <Button variant="outline" size="sm" onClick={() => void overrides.refetch()}>
-              重试
-            </Button>
-          </div>
+          <QueryError error={overrides.error} onRetry={() => void overrides.refetch()} />
         ) : Object.keys(overrides.data).length ? (
           <div className="overflow-hidden rounded-lg border bg-card">
             {/* Every override has the same three fields, so they line up as columns. */}

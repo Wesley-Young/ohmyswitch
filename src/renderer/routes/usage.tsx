@@ -3,6 +3,7 @@ import { BarChart3, ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
 import { PageContent, PageHeader } from '@/components/page';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -146,15 +147,13 @@ export default function Usage() {
       </PageHeader>
       <PageContent>
         {problem && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center justify-between gap-4 rounded-lg border px-4 py-2 text-sm"
-          >
-            <span className={usage.isError ? 'text-destructive' : undefined}>{problem}</span>
-            <Button variant="outline" size="sm" disabled={usage.isFetching} onClick={() => void usage.refetch()}>
-              重试
-            </Button>
-          </div>
+          <QueryError
+            message={problem}
+            destructive={usage.isError}
+            retrying={usage.isFetching}
+            onRetry={() => void usage.refetch()}
+            className="mb-4 py-2"
+          />
         )}
         {usage.isPending ? (
           <Skeleton className="h-64 rounded-lg" />

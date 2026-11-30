@@ -14,7 +14,8 @@ export function DeepLinkListener() {
           toast.error('无法识别这个链接，可能需要更新 ohmyswitch');
           return;
         }
-        void queryClient.invalidateQueries(trpc.deepLinks.pending.queryFilter());
+        // Drop any cached `null` pending import before entering the page so it waits for the fresh fetch.
+        queryClient.removeQueries(trpc.deepLinks.pending.queryFilter());
         navigate('/providers/import');
       },
     }),

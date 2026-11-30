@@ -1,6 +1,7 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { useHarnessName } from '@/components/harness-feedback';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,23 +28,27 @@ export function DeleteProviderDialog({
   onOpenChange: (open: boolean) => void;
   onDeleted?: () => void;
 }) {
-  const harnesses = useQuery(trpc.harnesses.list.queryOptions());
-  const applied = (provider?.harnesses ?? []).map(
-    (harnessId) => harnesses.data?.find((harness) => harness.id === harnessId)?.name ?? harnessId,
-  );
+  const nameOf = useHarnessName();
+  const applied = (provider?.harnesses ?? []).map(nameOf);
   const remove = useMutation(
     trpc.providers.delete.mutationOptions({
       onSuccess: async () => {
+        // Refresh the list before navigating to `/providers` so ProvidersIndex never redirects back to the deleted id.
+        await refreshProviders();
         onOpenChange(false);
         toast.success(`已删除「${provider?.name}」`);
         onDeleted?.();
-        await refreshProviders();
       },
       onError: (error) => toast.error(formError(error)?.message),
     }),
   );
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!remove.isPending) onOpenChange(next);
+      }}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>删除「{provider?.name}」？</AlertDialogTitle>
@@ -54,13 +59,13 @@ export function DeleteProviderDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogCancel disabled={remove.isPending}>取消</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={!provider || remove.isPending}
             onClick={() => provider && remove.mutate({ providerId: provider.id })}
           >
-            删除
+            {remove.isPending ? '正在删除…' : '删除'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

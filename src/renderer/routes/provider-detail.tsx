@@ -10,6 +10,7 @@ import { HarnessApplications } from '@/components/harness-applications';
 import { PageContent, PageHeader } from '@/components/page';
 import { ProviderAvatar } from '@/components/provider-avatar';
 import { ProviderModels } from '@/components/provider-models';
+import { QueryError } from '@/components/query-error';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -43,14 +44,7 @@ export default function ProviderDetail() {
     const notFound = provider.error instanceof TRPCClientError && provider.error.data?.code === 'NOT_FOUND';
     return (
       <PageContent>
-        <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3 text-sm">
-          <span className="text-destructive">{formError(provider.error)?.message}</span>
-          {!notFound && (
-            <Button variant="outline" size="sm" onClick={() => provider.refetch()}>
-              重试
-            </Button>
-          )}
-        </div>
+        <QueryError error={provider.error} onRetry={notFound ? undefined : () => void provider.refetch()} />
       </PageContent>
     );
   }

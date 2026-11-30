@@ -54,7 +54,7 @@ export function VendorField({
               vendor={followed}
               label={'跟随端点'}
               selected={!vendor}
-              buttonRef={current}
+              buttonRef={!vendor ? current : undefined}
               onSelect={() => {
                 onChange(undefined);
                 setOpen(false);
