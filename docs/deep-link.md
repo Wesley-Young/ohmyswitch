@@ -18,46 +18,46 @@ ohmyswitch://provider/import?name=Example
 
 （为了便于阅读，上面的示例分成了多行；实际链接是一行。）参数值按 `encodeURIComponent` 编码，可以用 `URLSearchParams` 生成。
 
-| 参数 | 必填 | 可重复 | 说明 |
-|---|---|---|---|
-| `name` | 是 | 否 | 供应商名称，最多 128 个字符 |
-| `baseUrl` | 是 | 否 | http(s) 根地址。结尾的 `/v1`、`/v1beta` 会被去掉，端点路径由 ohmyswitch 拼接 |
-| `endpoint` | 是 | 是 | 支持的端点，按推荐顺序排列，导入页默认选第一个。取值见下表 |
-| `vendor` | 否 | 否 | 模型厂商，决定供应商图标右下角的角标。也是更新已有供应商的依据，见下节。取值见下表；不认识的取值会被忽略 |
-| `apiKey` | 否 | 否 | 不提供时由用户自己填写 |
-| `iconUrl` | 否 | 否 | 图标所在的网页或图片地址。不提供时使用 `baseUrl` 所在网站的图标 |
-| `model` | 否 | 是 | 模型 id。模型的上下文长度等信息由 ohmyswitch 从 models.dev 补全。不提供时，用户可以在导入后获取模型 |
+| 参数       | 必填 | 可重复 | 说明                                                                                                     |
+| ---------- | ---- | ------ | -------------------------------------------------------------------------------------------------------- |
+| `name`     | 是   | 否     | 供应商名称，最多 128 个字符                                                                              |
+| `baseUrl`  | 是   | 否     | http(s) 根地址。结尾的 `/v1`、`/v1beta` 会被去掉，端点路径由 ohmyswitch 拼接                             |
+| `endpoint` | 是   | 是     | 支持的端点，按推荐顺序排列，导入页默认选第一个。取值见下表                                               |
+| `vendor`   | 否   | 否     | 模型厂商，决定供应商图标右下角的角标。也是更新已有供应商的依据，见下节。取值见下表；不认识的取值会被忽略 |
+| `apiKey`   | 否   | 否     | 不提供时由用户自己填写                                                                                   |
+| `iconUrl`  | 否   | 否     | 图标所在的网页或图片地址。不提供时使用 `baseUrl` 所在网站的图标                                          |
+| `model`    | 否   | 是     | 模型 id。模型的上下文长度等信息由 ohmyswitch 从 models.dev 补全。不提供时，用户可以在导入后获取模型      |
 
-| `endpoint` | 协议 |
-|---|---|
-| `/v1/chat/completions` | OpenAI Chat Completions |
-| `/v1/responses` | OpenAI Responses |
-| `/v1/messages` | Anthropic Messages |
-| `/v1beta/generateContent` | Google Generative AI |
+| `endpoint`                | 协议                    |
+| ------------------------- | ----------------------- |
+| `/v1/chat/completions`    | OpenAI Chat Completions |
+| `/v1/responses`           | OpenAI Responses        |
+| `/v1/messages`            | Anthropic Messages      |
+| `/v1beta/generateContent` | Google Generative AI    |
 
-| `vendor` | 厂商 |
-|---|---|
-| `openai` | OpenAI |
-| `anthropic` | Anthropic（Claude 的角标） |
-| `google` | Google |
-| `deepseek` | DeepSeek |
-| `qwen` | Qwen |
-| `moonshot` | Moonshot |
-| `zhipu` | Zhipu |
-| `xai` | xAI |
-| `mistral` | Mistral |
-| `meta` | Meta |
-| `groq` | Groq |
-| `minimax` | MiniMax |
-| `doubao` | Doubao |
-| `hunyuan` | Hunyuan |
-| `baidu` | Baidu |
-| `openrouter` | OpenRouter |
-| `siliconcloud` | SiliconCloud |
-| `stepfun` | StepFun |
-| `cohere` | Cohere |
-| `yi` | Yi |
-| `baichuan` | Baichuan |
+| `vendor`       | 厂商                       |
+| -------------- | -------------------------- |
+| `openai`       | OpenAI                     |
+| `anthropic`    | Anthropic（Claude 的角标） |
+| `google`       | Google                     |
+| `deepseek`     | DeepSeek                   |
+| `qwen`         | Qwen                       |
+| `moonshot`     | Moonshot                   |
+| `zhipu`        | Zhipu                      |
+| `xai`          | xAI                        |
+| `mistral`      | Mistral                    |
+| `meta`         | Meta                       |
+| `groq`         | Groq                       |
+| `minimax`      | MiniMax                    |
+| `doubao`       | Doubao                     |
+| `hunyuan`      | Hunyuan                    |
+| `baidu`        | Baidu                      |
+| `openrouter`   | OpenRouter                 |
+| `siliconcloud` | SiliconCloud               |
+| `stepfun`      | StepFun                    |
+| `cohere`       | Cohere                     |
+| `yi`           | Yi                         |
+| `baichuan`     | Baichuan                   |
 
 - 不认识的参数、`endpoint` 和 `vendor` 取值会被忽略。一个可用的 `endpoint` 都没有时，用户在全部端点中选择。
 - 参数不合法（如 `baseUrl` 不是 http(s) 地址）不会让整个链接失效，用户在导入页的对应字段上看到错误并修改。

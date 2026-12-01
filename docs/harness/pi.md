@@ -4,12 +4,12 @@
 
 ## 读写的文件
 
-| 文件 | 读 | 写 | 说明 |
-|---|---|---|---|
-| `<agentDir>/models.json` | 是 | 是 | 唯一写入的文件 |
-| `<agentDir>/auth.json` | 否 | 否 | 登录凭据，不读不写 |
-| `<agentDir>/settings.json` | 是 | 否 | 查看用量时读取 `sessionDir` |
-| 会话目录中的 `*.jsonl` | 是 | 否 | 读取模型 ID、时间和 token 计数 |
+| 文件                       | 读  | 写  | 说明                           |
+| -------------------------- | --- | --- | ------------------------------ |
+| `<agentDir>/models.json`   | 是  | 是  | 唯一写入的文件                 |
+| `<agentDir>/auth.json`     | 否  | 否  | 登录凭据，不读不写             |
+| `<agentDir>/settings.json` | 是  | 否  | 查看用量时读取 `sessionDir`    |
+| 会话目录中的 `*.jsonl`     | 是  | 否  | 读取模型 ID、时间和 token 计数 |
 
 `<agentDir>` 是 `PI_CODING_AGENT_DIR`（支持绝对路径和 `~/`），未设置时为 `~/.pi/agent`。见 `src/core/harness-pi/descriptor.ts`。
 
@@ -34,22 +34,22 @@
 
 ### 供应商字段
 
-| 字段 | 写入的值 |
-|---|---|
-| `name` | ohmyswitch 供应商名称 |
-| `api` | 由端点决定，见下表 |
-| `baseUrl` | 由端点决定，见下表 |
-| `apiKey` | 转义后的 API Key，见下文 |
-| `models` | 见下文 |
+| 字段      | 写入的值                 |
+| --------- | ------------------------ |
+| `name`    | ohmyswitch 供应商名称    |
+| `api`     | 由端点决定，见下表       |
+| `baseUrl` | 由端点决定，见下表       |
+| `apiKey`  | 转义后的 API Key，见下文 |
+| `models`  | 见下文                   |
 
 provider 级的其他字段（`headers`、`compat`、`authHeader`、`modelOverrides`、`oauth`）ohmyswitch 不写，用户手动加的保留。
 
-| ohmyswitch 端点 | `api` | `baseUrl` | 依据 |
-|---|---|---|---|
-| `/v1/chat/completions` | `openai-completions` | `<Base URL>/v1` | OpenAI SDK 在 baseURL 后拼 `/chat/completions`；内置 openai 为 `https://api.openai.com/v1` |
-| `/v1/responses` | `openai-responses` | `<Base URL>/v1` | 同上 |
-| `/v1/messages` | `anthropic-messages` | `<Base URL>` | Anthropic SDK 自己拼 `/v1/messages`；内置 anthropic 为 `https://api.anthropic.com` |
-| `/v1beta/generateContent` | `google-generative-ai` | `<Base URL>/v1beta` | Pi 设置 `apiVersion: ""`，认为 baseUrl 已含版本；内置 google 为 `.../v1beta` |
+| ohmyswitch 端点           | `api`                  | `baseUrl`           | 依据                                                                                       |
+| ------------------------- | ---------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `/v1/chat/completions`    | `openai-completions`   | `<Base URL>/v1`     | OpenAI SDK 在 baseURL 后拼 `/chat/completions`；内置 openai 为 `https://api.openai.com/v1` |
+| `/v1/responses`           | `openai-responses`     | `<Base URL>/v1`     | 同上                                                                                       |
+| `/v1/messages`            | `anthropic-messages`   | `<Base URL>`        | Anthropic SDK 自己拼 `/v1/messages`；内置 anthropic 为 `https://api.anthropic.com`         |
+| `/v1beta/generateContent` | `google-generative-ai` | `<Base URL>/v1beta` | Pi 设置 `apiVersion: ""`，认为 baseUrl 已含版本；内置 google 为 `.../v1beta`               |
 
 ### apiKey 的转义
 
@@ -64,17 +64,17 @@ Pi 把 `apiKey` 当作模板解析：以 `!` 开头表示执行 shell 命令；`
 
 `models` 按 ohmyswitch 的模型列表生成，按 `id` 对应：ohmyswitch 删除的模型从数组中删除，新增的追加。每个模型中 ohmyswitch 负责下表的字段，其他字段（`samplingParams`、`promptCache`、`inputLimits`、`headers`、`cost` 等）用户手动加的保留。
 
-| Pi 字段 | 来源 | 未知时 |
-|---|---|---|
-| `id` | `id` | — |
-| `name` | `name` | 不写（Pi 用 id） |
-| `reasoning` | `reasoning` | 不写（Pi 视为 false） |
-| `thinkingLevelMap` | `reasoningOptions`，见下文 | 不写 |
-| `input` | `input` 中的 `text`、`image`（Pi 不支持 `pdf`） | 不写（Pi 视为仅 text） |
-| `contextWindow` | `contextWindow` | 不写（Pi 默认 128000） |
-| `maxTokens` | `maxOutput` | 不写（Pi 默认 16384） |
-| `compat.forceAdaptiveThinking` | `anthropic-messages` 且有 `effort` 选项时为 `true` | 不写 |
-| `compat.requiresReasoningContentOnAssistantMessages` | `openai-completions` 且 `interleaved.field` 为 `reasoning_content` 时为 `true` | 不写 |
+| Pi 字段                                              | 来源                                                                           | 未知时                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------- |
+| `id`                                                 | `id`                                                                           | —                      |
+| `name`                                               | `name`                                                                         | 不写（Pi 用 id）       |
+| `reasoning`                                          | `reasoning`                                                                    | 不写（Pi 视为 false）  |
+| `thinkingLevelMap`                                   | `reasoningOptions`，见下文                                                     | 不写                   |
+| `input`                                              | `input` 中的 `text`、`image`（Pi 不支持 `pdf`）                                | 不写（Pi 视为仅 text） |
+| `contextWindow`                                      | `contextWindow`                                                                | 不写（Pi 默认 128000） |
+| `maxTokens`                                          | `maxOutput`                                                                    | 不写（Pi 默认 16384）  |
+| `compat.forceAdaptiveThinking`                       | `anthropic-messages` 且有 `effort` 选项时为 `true`                             | 不写                   |
+| `compat.requiresReasoningContentOnAssistantMessages` | `openai-completions` 且 `interleaved.field` 为 `reasoning_content` 时为 `true` | 不写                   |
 
 - `toolCall` 没有对应字段，不写。
 - `cost` 不写（不保存价格），Pi 按 0 计费。
@@ -85,13 +85,13 @@ Pi 的档位是 `off minimal low medium high xhigh max`。`reasoning: true` 时�
 
 由 `reasoningOptions` 生成 map（E 为 `effort` 的取值）：
 
-| 情况 | map |
-|---|---|
-| `reasoningOptions` 未知 | 不写，使用 Pi 默认 |
-| 有 `effort` | `minimal` 到 `max`：在 E 中则映射为同名值（`minimal`–`high` 与默认相同，可省略），不在则为 `null`。`off`：E 含 `none` 时为 `"none"`；否则有 `toggle` 时不写（Pi 自行关闭推理）；都没有时为 `null` |
-| 只有 `toggle` | `minimal`、`low`、`medium` 为 `null`，只保留 `off` 和 `high` |
-| 只有 `budget_tokens` | 不写，使用 Pi 的预算档位 |
-| 空数组（不可调） | 除 `high` 外全部为 `null` |
+| 情况                    | map                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reasoningOptions` 未知 | 不写，使用 Pi 默认                                                                                                                                                                                |
+| 有 `effort`             | `minimal` 到 `max`：在 E 中则映射为同名值（`minimal`–`high` 与默认相同，可省略），不在则为 `null`。`off`：E 含 `none` 时为 `"none"`；否则有 `toggle` 时不写（Pi 自行关闭推理）；都没有时为 `null` |
+| 只有 `toggle`           | `minimal`、`low`、`medium` 为 `null`，只保留 `off` 和 `high`                                                                                                                                      |
+| 只有 `budget_tokens`    | 不写，使用 Pi 的预算档位                                                                                                                                                                          |
+| 空数组（不可调）        | 除 `high` 外全部为 `null`                                                                                                                                                                         |
 
 E 中 Pi 没有的值（如 `default`）忽略。
 
@@ -120,13 +120,13 @@ E 中 Pi 没有的值（如 `default`）忽略。
 
 「从 Harness 导入」读取 `models.json` 中不属于 ohmyswitch 的条目，把它们导入为供应商并接管。key 是内置供应商 id 的条目是对内置供应商的覆盖，不列出。
 
-| ohmyswitch 字段 | 来源 | 不能导入的情况 |
-|---|---|---|
-| 名称 | `name`，没有时用 key | — |
-| 端点 | 按「供应商字段」中的表由 `api` 反查 | 没有 `api`，或不在表中 |
-| Base URL | `baseUrl` 去掉表中该端点的版本路径 | `baseUrl` 不以这个路径结尾（例如 `.../api/paas/v4`），或 ohmyswitch 写回时会不同 |
-| API Key | `apiKey` 按「apiKey 的转义」的反向规则还原（`$$` → `$`，`$!` → `!`） | 没有 `apiKey`（Key 可能在 `auth.json`，不读）；以 `!` 开头（命令，不执行）；引用了环境变量（`$NAME`、`${NAME}`，不读取，以免接管后把 Key 明文写回） |
-| 模型 | `models` 的 `id`、`name`、`contextWindow`、`maxTokens`、`input`、`reasoning`，`compat.requiresReasoningContentOnAssistantMessages` 为 `true` 时记为 `interleaved.field: reasoning_content`；无效的字段不导入 | — |
+| ohmyswitch 字段 | 来源                                                                                                                                                                                                         | 不能导入的情况                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 名称            | `name`，没有时用 key                                                                                                                                                                                         | —                                                                                                                                                   |
+| 端点            | 按「供应商字段」中的表由 `api` 反查                                                                                                                                                                          | 没有 `api`，或不在表中                                                                                                                              |
+| Base URL        | `baseUrl` 去掉表中该端点的版本路径                                                                                                                                                                           | `baseUrl` 不以这个路径结尾（例如 `.../api/paas/v4`），或 ohmyswitch 写回时会不同                                                                    |
+| API Key         | `apiKey` 按「apiKey 的转义」的反向规则还原（`$$` → `$`，`$!` → `!`）                                                                                                                                         | 没有 `apiKey`（Key 可能在 `auth.json`，不读）；以 `!` 开头（命令，不执行）；引用了环境变量（`$NAME`、`${NAME}`，不读取，以免接管后把 Key 明文写回） |
+| 模型            | `models` 的 `id`、`name`、`contextWindow`、`maxTokens`、`input`、`reasoning`，`compat.requiresReasoningContentOnAssistantMessages` 为 `true` 时记为 `interleaved.field: reasoning_content`；无效的字段不导入 | —                                                                                                                                                   |
 
 - `thinkingLevelMap` 不反推，模型的其他信息由 models.dev 补全（只补缺失的字段）。
 - 不能导入的条目也列出，附上原因，不能勾选。

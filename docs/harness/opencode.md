@@ -4,11 +4,11 @@
 
 ## 读写的文件
 
-| 文件 | 读 | 写 | 说明 |
-|---|---|---|---|
-| `<configDir>/opencode.jsonc` 或 `<configDir>/opencode.json` | 是 | 是 | 全局配置；两个都存在时写 `opencode.jsonc` |
-| 项目目录中的 `opencode.json(c)`、`.opencode/` | 否 | 否 | 项目级配置不碰 |
-| `<dataDir>/opencode.db` | 是 | 否 | 查看用量时只读会话和用量字段 |
+| 文件                                                        | 读  | 写  | 说明                                      |
+| ----------------------------------------------------------- | --- | --- | ----------------------------------------- |
+| `<configDir>/opencode.jsonc` 或 `<configDir>/opencode.json` | 是  | 是  | 全局配置；两个都存在时写 `opencode.jsonc` |
+| 项目目录中的 `opencode.json(c)`、`.opencode/`               | 否  | 否  | 项目级配置不碰                            |
+| `<dataDir>/opencode.db`                                     | 是  | 否  | 查看用量时只读会话和用量字段              |
 
 - `<configDir>` 是 `$XDG_CONFIG_HOME/opencode`，未设置时为 `~/.config/opencode`（所有平台相同）。见 `src/core/harness-opencode/descriptor.ts`。
 - OpenCode 两个全局文件都会读取，`opencode.jsonc` 优先级更高。OpenCode 自己更新全局配置时，写入两者中最后一个存在的（即 `opencode.jsonc` 优先），都不存在时新建 `opencode.jsonc`。ohmyswitch 用同样的规则选文件。
@@ -37,22 +37,22 @@
 
 ### 供应商字段
 
-| 字段 | 写入的值 |
-|---|---|
-| `name` | ohmyswitch 供应商名称 |
-| `package` | 由端点决定，见下表 |
-| `settings.baseURL` | 由端点决定，见下表 |
-| `settings.apiKey` | API Key（原样） |
-| `models` | 见下文 |
+| 字段               | 写入的值              |
+| ------------------ | --------------------- |
+| `name`             | ohmyswitch 供应商名称 |
+| `package`          | 由端点决定，见下表    |
+| `settings.baseURL` | 由端点决定，见下表    |
+| `settings.apiKey`  | API Key（原样）       |
+| `models`           | 见下文                |
 
 `settings` 中的其他键、`headers`、`body`、`env`、`canonical` 由用户管理，原样保留。
 
-| ohmyswitch 端点 | `package` | `settings.baseURL` |
-|---|---|---|
-| `/v1/chat/completions` | `@opencode/ai/providers/openai-compatible` | `<Base URL>/v1` |
-| `/v1/responses` | `@opencode/ai/providers/openai-compatible/responses` | `<Base URL>/v1` |
-| `/v1/messages` | `@opencode/ai/providers/anthropic-compatible` | `<Base URL>/v1` |
-| `/v1beta/generateContent` | `@opencode/ai/providers/google` | `<Base URL>/v1beta` |
+| ohmyswitch 端点           | `package`                                            | `settings.baseURL`  |
+| ------------------------- | ---------------------------------------------------- | ------------------- |
+| `/v1/chat/completions`    | `@opencode/ai/providers/openai-compatible`           | `<Base URL>/v1`     |
+| `/v1/responses`           | `@opencode/ai/providers/openai-compatible/responses` | `<Base URL>/v1`     |
+| `/v1/messages`            | `@opencode/ai/providers/anthropic-compatible`        | `<Base URL>/v1`     |
+| `/v1beta/generateContent` | `@opencode/ai/providers/google`                      | `<Base URL>/v1beta` |
 
 依据：这些协议只在 `baseURL` 后拼接最后一段（`/chat/completions`、`/responses`、`/messages`、`/models/<id>:streamGenerateContent`），各自默认的 baseURL 分别为 `https://api.openai.com/v1`、`https://api.anthropic.com/v1`、`https://generativelanguage.googleapis.com/v1beta`。注意与 Pi 不同，Anthropic 也要带 `/v1`。鉴权方式由 package 决定（Bearer、`x-api-key`、`x-goog-api-key`）。
 
@@ -60,15 +60,15 @@
 
 `models` 是以模型 id 为键的对象，按 ohmyswitch 的模型列表生成：ohmyswitch 删除的模型从中删除，新增的加入。每个模型中 ohmyswitch 负责下表的字段；其他字段（`settings`、`headers`、`body`、`cost`、`disabled`、`family`、`modelID`、`package`、`capabilities.output`、`limit.input`、`compatibility` 中的其他键）用户手动加的保留。
 
-| OpenCode 字段 | 来源 | 未知时 |
-|---|---|---|
-| `name` | `name` | 不写（OpenCode 用 id） |
-| `capabilities.tools` | `toolCall` | 不写（OpenCode 默认 `true`） |
-| `capabilities.input` | `input` | 不写（OpenCode 默认 `text`、`image`） |
-| `limit.context` | `contextWindow` | 不写（OpenCode 默认 200000） |
-| `limit.output` | `maxOutput` | 不写（OpenCode 默认 32000） |
-| `compatibility.reasoningField` | `interleaved.field` | 不写 |
-| `variants` | `reasoning`、`reasoningOptions`，见下文 | 见下文 |
+| OpenCode 字段                  | 来源                                    | 未知时                                |
+| ------------------------------ | --------------------------------------- | ------------------------------------- |
+| `name`                         | `name`                                  | 不写（OpenCode 用 id）                |
+| `capabilities.tools`           | `toolCall`                              | 不写（OpenCode 默认 `true`）          |
+| `capabilities.input`           | `input`                                 | 不写（OpenCode 默认 `text`、`image`） |
+| `limit.context`                | `contextWindow`                         | 不写（OpenCode 默认 200000）          |
+| `limit.output`                 | `maxOutput`                             | 不写（OpenCode 默认 32000）           |
+| `compatibility.reasoningField` | `interleaved.field`                     | 不写                                  |
+| `variants`                     | `reasoning`、`reasoningOptions`，见下文 | 见下文                                |
 
 `cost` 不写（不保存价格）。`interleaved` 为 `true` 时没有对应字段，与 OpenCode 自己处理 models.dev 数据的方式一致。
 
@@ -76,11 +76,11 @@
 
 OpenCode 用 variants 表示推理档位，每个 variant 是 `{ id, settings?, headers?, body? }`。配置中的模型写了 `variants` 时，OpenCode 不再自动生成；不写时，只对部分 package 用默认等级自动生成，且不考虑模型实际支持的等级（`openai-compatible/responses` 和 `anthropic-compatible` 完全不生成）。所以由 ohmyswitch 生成：
 
-| 情况 | variants |
-|---|---|
-| `reasoning` 为 `false` | `[]`（避免 OpenCode 为不推理的模型生成档位） |
-| `reasoning` 未知，或为 `true` 但 `reasoningOptions` 未知 | 不写，使用 OpenCode 的默认行为 |
-| `reasoningOptions` 已知 | 按 OpenCode 的 `Variant.resolve` 规则生成（`[]` 表示不可调） |
+| 情况                                                     | variants                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------ |
+| `reasoning` 为 `false`                                   | `[]`（避免 OpenCode 为不推理的模型生成档位）                 |
+| `reasoning` 未知，或为 `true` 但 `reasoningOptions` 未知 | 不写，使用 OpenCode 的默认行为                               |
+| `reasoningOptions` 已知                                  | 按 OpenCode 的 `Variant.resolve` 规则生成（`[]` 表示不可调） |
 
 生成规则与 OpenCode 处理 models.dev `reasoning_options` 的方式相同（`variant.ts`，版本相关）：有 `toggle` 时先加入其中 id 为 `none` 的项；主体按 `effort`、`budget_tokens`、`toggle` 的优先级取第一种；按 id 去重。各 package 的写法：
 
@@ -117,13 +117,13 @@ OpenCode 用 variants 表示推理档位，每个 variant 是 `{ id, settings?, 
 
 「从 Harness 导入」读取全局配置 `providers` 中不属于 ohmyswitch 的条目，把它们导入为供应商并接管。key 是 models.dev 目录或插件注册的供应商 id 的条目是对内置供应商的覆盖，不列出；models.dev 目录不可用时，OpenCode 不参与导入并提示。
 
-| ohmyswitch 字段 | 来源 | 不能导入的情况 |
-|---|---|---|
-| 名称 | `name`，没有时用 key | — |
-| 端点 | 按「供应商字段」中的表由 `package` 反查 | 没有 `package`，或不在表中 |
-| Base URL | `settings.baseURL` 去掉表中该端点的版本路径 | 不以这个路径结尾，或 ohmyswitch 写回时会不同 |
-| API Key | `settings.apiKey`（原样） | 没有（Key 可能在凭据数据库，不读）；含 `{env:` 或 `{file:`（不读取，以免接管后把 Key 明文写回） |
-| 模型 | `models` 的键作为 `id`；`name`、`limit.context`、`limit.output`、`capabilities.input`、`capabilities.tools`、`compatibility.reasoningField`；无效的字段不导入 | — |
+| ohmyswitch 字段 | 来源                                                                                                                                                          | 不能导入的情况                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 名称            | `name`，没有时用 key                                                                                                                                          | —                                                                                               |
+| 端点            | 按「供应商字段」中的表由 `package` 反查                                                                                                                       | 没有 `package`，或不在表中                                                                      |
+| Base URL        | `settings.baseURL` 去掉表中该端点的版本路径                                                                                                                   | 不以这个路径结尾，或 ohmyswitch 写回时会不同                                                    |
+| API Key         | `settings.apiKey`（原样）                                                                                                                                     | 没有（Key 可能在凭据数据库，不读）；含 `{env:` 或 `{file:`（不读取，以免接管后把 Key 明文写回） |
+| 模型            | `models` 的键作为 `id`；`name`、`limit.context`、`limit.output`、`capabilities.input`、`capabilities.tools`、`compatibility.reasoningField`；无效的字段不导入 | —                                                                                               |
 
 - 名称、`settings.baseURL`、模型 id 或名称中含 `{env:`、`{file:` 时不能导入：写回时会被拒绝（见「文件格式」）。
 - `variants` 不反推，模型的其他信息由 models.dev 补全（只补缺失的字段）。

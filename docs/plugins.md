@@ -2,10 +2,10 @@
 
 ohmyswitch 的 Harness 都是内置插件，默认全部启用。启用哪些由配置目录中的两个文件决定（Linux 是 `~/.config/ohmyswitch`，macOS 是 `~/Library/Application Support/ohmyswitch`，Windows 是 `%APPDATA%\ohmyswitch`；设置了 `OHMYSWITCH_HOME` 时是其中的 `config/`），组合方式和 DeepSeek Harness profile 的 `cordis.yml`、`cordis.patch.yml` 相同：
 
-| 文件 | 内容 | 谁来写 |
-|---|---|---|
-| `plugins.yml` | 插件列表，每个插件一项 | ohmyswitch 通过 cordis Loader 维护，界面上的启用、停用写在这里。也可以手动编辑 |
-| `plugins.patch.yml` | 叠在 `plugins.yml` 上的 patch，可选 | 用户或 agent。ohmyswitch 只读不写 |
+| 文件                | 内容                                | 谁来写                                                                         |
+| ------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
+| `plugins.yml`       | 插件列表，每个插件一项              | ohmyswitch 通过 cordis Loader 维护，界面上的启用、停用写在这里。也可以手动编辑 |
+| `plugins.patch.yml` | 叠在 `plugins.yml` 上的 patch，可选 | 用户或 agent。ohmyswitch 只读不写                                              |
 
 两个文件保存后都会立即应用，不用重启。由 `src/core/plugins/service.ts` 的 `PluginService` 负责：它用 cordis Include 挂载 `plugins.yml`，把 `plugins.patch.yml` 作为 patches 交给它，按 Include 的 patch 语义组合。
 
@@ -25,18 +25,18 @@ ohmyswitch 的 Harness 都是内置插件，默认全部启用。启用哪些由
 
 文件的顶层是一个列表，每一项对应一个插件：
 
-| 字段 | 必填 | 说明 |
-|---|---|---|
-| `id` | 否 | 这一项的标识，在文件中唯一，不能包含 `:`。省略时 Loader 会分配一个，下次写入文件时补上 |
-| `name` | 是 | 加载哪个插件，取值见下表 |
-| `disabled` | 否 | 为 `true` 时停用 |
+| 字段       | 必填 | 说明                                                                                   |
+| ---------- | ---- | -------------------------------------------------------------------------------------- |
+| `id`       | 否   | 这一项的标识，在文件中唯一，不能包含 `:`。省略时 Loader 会分配一个，下次写入文件时补上 |
+| `name`     | 是   | 加载哪个插件，取值见下表                                                               |
+| `disabled` | 否   | 为 `true` 时停用                                                                       |
 
-| `name` | 插件 |
-|---|---|
-| `cordis:harness-opencode` | OpenCode |
-| `cordis:harness-pi` | Pi |
-| `cordis:harness-dsh` | DeepSeek Harness |
-| `cordis:harness-omp` | omp |
+| `name`                    | 插件             |
+| ------------------------- | ---------------- |
+| `cordis:harness-opencode` | OpenCode         |
+| `cordis:harness-pi`       | Pi               |
+| `cordis:harness-dsh`      | DeepSeek Harness |
+| `cordis:harness-omp`      | omp              |
 
 - 文件不存在时，ohmyswitch 按上表创建。文件中缺少的内置插件会在启动时补到末尾（新版本附带的插件也是这样出现的），所以停用插件请写 `disabled: true`，删掉的项下次启动会回来。
 - ohmyswitch 写回这个文件时会重新生成整个文件，注释不会保留。需要注释时请写在 `plugins.patch.yml` 中。

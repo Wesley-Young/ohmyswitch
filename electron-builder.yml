@@ -7,7 +7,7 @@ directories:
 files:
   - out/**/*
   # The CLI is published to npm on its own.
-  - '!out/cli/**'
+  - "!out/cli/**"
   - package.json
 asar: true
 mac:

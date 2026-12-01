@@ -6,13 +6,13 @@ Gemini 自定义供应商支持另于 DSH **0.2.2-rc.2** 的已安装源码核�
 
 ## 读写的文件
 
-| 文件 | 读 | 写 | 说明 |
-|---|---|---|---|
-| `<home>/profiles/<profile>/cordis.patch.yml` | 是 | 是 | 每个目标 profile 一份，写入 `llm-pi-ai` 的供应商 |
-| `<home>/.credentials.yaml` | 是 | 是 | 只增删 ohmyswitch 自己的 `refs` 条目，存放 API Key |
-| `<home>/profiles/<profile>/package.json` | 是 | 否 | 判断 profile 是否加载 `llm-pi-ai` |
-| `<home>/cordis.patch.yml` | 是 | 否 | home 层 patch，只检查它是否覆盖了 `llm-pi-ai` |
-| `<home>/.env`、各 profile 的其他文件 | 否 | 否 | |
+| 文件                                         | 读  | 写  | 说明                                               |
+| -------------------------------------------- | --- | --- | -------------------------------------------------- |
+| `<home>/profiles/<profile>/cordis.patch.yml` | 是  | 是  | 每个目标 profile 一份，写入 `llm-pi-ai` 的供应商   |
+| `<home>/.credentials.yaml`                   | 是  | 是  | 只增删 ohmyswitch 自己的 `refs` 条目，存放 API Key |
+| `<home>/profiles/<profile>/package.json`     | 是  | 否  | 判断 profile 是否加载 `llm-pi-ai`                  |
+| `<home>/cordis.patch.yml`                    | 是  | 否  | home 层 patch，只检查它是否覆盖了 `llm-pi-ai`      |
+| `<home>/.env`、各 profile 的其他文件         | 否  | 否  |                                                    |
 
 `<home>` 是 `DSH_HOME`（支持绝对路径和 `~/`；DSH 自己还接受相对路径，按启动目录解析，ohmyswitch 无法知道启动目录，忽略），未设置时为 `~/.dsh`。见 `src/core/harness-dsh/descriptor.ts`。
 
@@ -52,37 +52,37 @@ home 层已经有 `llm-pi-ai` 的 `config` 时，profile 层的写入不会生�
 
 ### 供应商字段
 
-| 字段 | 写入的值 |
-|---|---|
-| `displayName` | ohmyswitch 供应商名称 |
-| `api` | 由端点决定，见下表 |
-| `baseURL` | 由端点决定，见下表 |
-| `apiKeyEnv` | `OHMYSWITCH_<KEY>_API_KEY`，见「API Key」 |
-| `models` | 见下文 |
+| 字段          | 写入的值                                  |
+| ------------- | ----------------------------------------- |
+| `displayName` | ohmyswitch 供应商名称                     |
+| `api`         | 由端点决定，见下表                        |
+| `baseURL`     | 由端点决定，见下表                        |
+| `apiKeyEnv`   | `OHMYSWITCH_<KEY>_API_KEY`，见「API Key」 |
+| `models`      | 见下文                                    |
 
 provider 级的其他字段（`compat`、`headers`、`retryPolicy`、`timeoutMs` 等）ohmyswitch 不写，用户手动加的保留。
 
-| ohmyswitch 端点 | `api` | `baseURL` | 依据 |
-|---|---|---|---|
-| `/v1/chat/completions` | `openai-completions` | `<Base URL>/v1` | OpenAI SDK 在 baseURL 后拼 `/chat/completions`；内置 openai 为 `https://api.openai.com/v1` |
-| `/v1/responses` | `openai-responses` | `<Base URL>/v1` | 同上 |
-| `/v1/messages` | `anthropic-messages` | `<Base URL>` | Anthropic SDK 自己拼 `/v1/messages`；内置 anthropic 为 `https://api.anthropic.com` |
-| `/v1beta/generateContent` | `google-generative-ai` | `<Base URL>/v1beta` | DSH 0.2.2-rc.2 已开放此协议；Google SDK 使用完整的带版本 baseURL，不再追加版本路径 |
+| ohmyswitch 端点           | `api`                  | `baseURL`           | 依据                                                                                       |
+| ------------------------- | ---------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `/v1/chat/completions`    | `openai-completions`   | `<Base URL>/v1`     | OpenAI SDK 在 baseURL 后拼 `/chat/completions`；内置 openai 为 `https://api.openai.com/v1` |
+| `/v1/responses`           | `openai-responses`     | `<Base URL>/v1`     | 同上                                                                                       |
+| `/v1/messages`            | `anthropic-messages`   | `<Base URL>`        | Anthropic SDK 自己拼 `/v1/messages`；内置 anthropic 为 `https://api.anthropic.com`         |
+| `/v1beta/generateContent` | `google-generative-ai` | `<Base URL>/v1beta` | DSH 0.2.2-rc.2 已开放此协议；Google SDK 使用完整的带版本 baseURL，不再追加版本路径         |
 
 ### 模型字段
 
 `models` 按 ohmyswitch 的模型列表生成，按 `id` 对应：ohmyswitch 删除的模型从数组中删除，新增的追加。每个模型中 ohmyswitch 负责下表的字段，其他字段用户手动加的保留。
 
-| DSH 字段 | 来源 | 未知时 |
-|---|---|---|
-| `id` | `id` | — |
-| `name` | `name` | 不写（DSH 用 id） |
-| `contextWindow` | `contextWindow` | 不写（DSH 默认 262144） |
-| `maxTokens` | `maxOutput` | 不写（DSH 默认 32768）。注意：写了之后它也是每次请求的默认上限 |
-| `input` | `input` 中的 `text`、`image`（不支持 `pdf`） | 不写（DSH 视为仅 text） |
-| `reasoningEfforts` | `reasoning`、`reasoningOptions`，见下文 | 不写（手动声明的模型不推理） |
-| `compat.forceAdaptiveThinking` | `anthropic-messages` 且有 `effort` 选项时为 `true` | 不写 |
-| `compat.requiresReasoningContentOnAssistantMessages` | `openai-completions` 且 `interleaved.field` 为 `reasoning_content` 时为 `true` | 不写 |
+| DSH 字段                                             | 来源                                                                           | 未知时                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `id`                                                 | `id`                                                                           | —                                                              |
+| `name`                                               | `name`                                                                         | 不写（DSH 用 id）                                              |
+| `contextWindow`                                      | `contextWindow`                                                                | 不写（DSH 默认 262144）                                        |
+| `maxTokens`                                          | `maxOutput`                                                                    | 不写（DSH 默认 32768）。注意：写了之后它也是每次请求的默认上限 |
+| `input`                                              | `input` 中的 `text`、`image`（不支持 `pdf`）                                   | 不写（DSH 视为仅 text）                                        |
+| `reasoningEfforts`                                   | `reasoning`、`reasoningOptions`，见下文                                        | 不写（手动声明的模型不推理）                                   |
+| `compat.forceAdaptiveThinking`                       | `anthropic-messages` 且有 `effort` 选项时为 `true`                             | 不写                                                           |
+| `compat.requiresReasoningContentOnAssistantMessages` | `openai-completions` 且 `interleaved.field` 为 `reasoning_content` 时为 `true` | 不写                                                           |
 
 `toolCall` 没有对应字段，不写。
 
@@ -92,13 +92,13 @@ DSH 的档位是 `off minimal low medium high xhigh max`。`reasoningEfforts` �
 
 这与 Pi 的 `thinkingLevelMap`（值为 `null` 表示不提供，没列出的用默认值）正好相反，规则按 DSH 的语义重新推导，保持与 Pi 相同的效果（E 为 `effort` 的取值）：
 
-| 情况 | reasoningEfforts |
-|---|---|
-| `reasoning` 不为 `true` | 不写 |
-| `reasoningOptions` 未知，或无 `effort` 但有 `budget_tokens` | `off`（无值）、`minimal`–`high`（同名），相当于 Pi 的默认档位 |
-| 有 `effort` | `minimal`–`max` 中在 E 里的档位（同名）。`off`：E 含 `none` 时为 `none`；否则有 `toggle` 时不写值；都没有时不提供。没有 `off` 以外的档位时按「不可调」处理 |
-| 只有 `toggle` | `off`（无值）、`high: high` |
-| 空数组（不可调） | `high: high` |
+| 情况                                                        | reasoningEfforts                                                                                                                                           |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reasoning` 不为 `true`                                     | 不写                                                                                                                                                       |
+| `reasoningOptions` 未知，或无 `effort` 但有 `budget_tokens` | `off`（无值）、`minimal`–`high`（同名），相当于 Pi 的默认档位                                                                                              |
+| 有 `effort`                                                 | `minimal`–`max` 中在 E 里的档位（同名）。`off`：E 含 `none` 时为 `none`；否则有 `toggle` 时不写值；都没有时不提供。没有 `off` 以外的档位时按「不可调」处理 |
+| 只有 `toggle`                                               | `off`（无值）、`high: high`                                                                                                                                |
+| 空数组（不可调）                                            | `high: high`                                                                                                                                               |
 
 E 中 DSH 没有的值（如 `default`）忽略。
 

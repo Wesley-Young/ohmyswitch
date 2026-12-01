@@ -4,11 +4,11 @@
 
 ## 读写的文件
 
-| 文件 | 读 | 写 | 说明 |
-|---|---|---|---|
-| `<agentDir>/models.yml`（或 `models.yaml`） | 是 | 是 | 每个 profile 一份，写入 `providers` |
-| `<agentDir>/models.json` | 是（只看是否存在） | 否 | 旧格式，omp 启动时迁移为 `models.yml` |
-| `<agentDir>/config.yml`、`agent.db`、`models.db` 等 | 否 | 否 | 设置、登录凭据和缓存不碰 |
+| 文件                                                | 读                 | 写  | 说明                                  |
+| --------------------------------------------------- | ------------------ | --- | ------------------------------------- |
+| `<agentDir>/models.yml`（或 `models.yaml`）         | 是                 | 是  | 每个 profile 一份，写入 `providers`   |
+| `<agentDir>/models.json`                            | 是（只看是否存在） | 否  | 旧格式，omp 启动时迁移为 `models.yml` |
+| `<agentDir>/config.yml`、`agent.db`、`models.db` 等 | 否                 | 否  | 设置、登录凭据和缓存不碰              |
 
 - 配置根目录是 `~/<PI_CONFIG_DIR>`（未设置时为 `~/.omp`；omp 总是把它拼在 home 下）。默认 profile 的 agent 目录是 `<根目录>/agent`，`PI_CODING_AGENT_DIR` 是绝对路径时以它为准（omp 还接受相对路径，按启动目录解析，ohmyswitch 无法知道启动目录，忽略）。注意 Pi 也读这个变量。
 - 命名 profile 的 agent 目录是 `<根目录>/profiles/<name>/agent`，`<name>` 符合 `^[a-z0-9][a-z0-9._-]{0,63}$` 且不以 `.` 结尾。omp 用 `OMP_PROFILE`、`PI_PROFILE` 选择 profile；ohmyswitch 写入默认 profile 和每个已有 agent 目录的命名 profile，与 DSH 的多个 profile 相同。见 `src/core/harness-omp/descriptor.ts`。
@@ -39,21 +39,21 @@ omp 从 models.dev 刷新的目录只补充已有供应商的模型，不会增�
 
 ### 供应商字段
 
-| 字段 | 写入的值 |
-|---|---|
-| `baseUrl` | 由端点决定，见下表 |
-| `api` | 由端点决定，见下表 |
-| `apiKey` | API Key（原样），见下文 |
-| `auth` | `apiKey` |
-| `models` | 见下文 |
+| 字段      | 写入的值                |
+| --------- | ----------------------- |
+| `baseUrl` | 由端点决定，见下表      |
+| `api`     | 由端点决定，见下表      |
+| `apiKey`  | API Key（原样），见下文 |
+| `auth`    | `apiKey`                |
+| `models`  | 见下文                  |
 
 provider 级的其他字段（`headers`、`authHeader`、`compat`、`discovery`、`modelOverrides`、`disableStrictTools` 等）ohmyswitch 不写，用户手动加的保留。
 
-| ohmyswitch 端点 | `api` | `baseUrl` | 依据 |
-|---|---|---|---|
-| `/v1/chat/completions` | `openai-completions` | `<Base URL>/v1` | 请求 `<baseUrl>/chat/completions` |
-| `/v1/responses` | `openai-responses` | `<Base URL>/v1` | 请求 `<baseUrl>/responses` |
-| `/v1/messages` | `anthropic-messages` | `<Base URL>` | 请求 `<baseUrl>/v1/messages` |
+| ohmyswitch 端点           | `api`                  | `baseUrl`           | 依据                                                                            |
+| ------------------------- | ---------------------- | ------------------- | ------------------------------------------------------------------------------- |
+| `/v1/chat/completions`    | `openai-completions`   | `<Base URL>/v1`     | 请求 `<baseUrl>/chat/completions`                                               |
+| `/v1/responses`           | `openai-responses`     | `<Base URL>/v1`     | 请求 `<baseUrl>/responses`                                                      |
+| `/v1/messages`            | `anthropic-messages`   | `<Base URL>`        | 请求 `<baseUrl>/v1/messages`                                                    |
 | `/v1beta/generateContent` | `google-generative-ai` | `<Base URL>/v1beta` | `baseUrl` 已含版本段（默认 `https://generativelanguage.googleapis.com/v1beta`） |
 
 - `auth` 不写时，`anthropic-messages` 的自定义供应商会按 Claude Code 的 OAuth 方式构造请求（`custom-models.ts` 的 `resolveCustomModelIsOAuth`）；写 `apiKey` 才是标准的 API Key 请求。其他协议写不写效果相同，统一写上。
@@ -70,17 +70,17 @@ omp 解析 `apiKey` 的规则（`resolveConfigValue`）：以 `!` 开头时当�
 
 `models` 按 ohmyswitch 的模型列表生成，按 `id` 对应：ohmyswitch 删除的模型从数组中删除，新增的追加。每个模型中 ohmyswitch 负责下表的字段，其他字段（`thinking`、`cost`、`headers`、`api`、`maxContextWindow`、`compat` 中的其他键等）用户手动加的保留。
 
-| omp 字段 | 来源 | 未知时 |
-|---|---|---|
-| `id` | `id` | — |
-| `name` | `name` | 不写（omp 用 id） |
-| `reasoning` | `reasoning` | 不写（omp 从内置目录中同 id 的模型推断，没有则为 false） |
-| `input` | `input` 中的 `text`、`image`（不支持 `pdf`） | 不写（同上，没有则仅 text） |
-| `contextWindow` | `contextWindow` | 不写（同上，没有则 128000） |
-| `maxTokens` | `maxOutput` | 不写（同上，没有则 16384） |
-| `supportsTools` | `toolCall` | 不写 |
-| `compat.reasoningContentField` | `openai-completions`、`reasoning` 为 `true` 且 `interleaved.field` 是 `reasoning_content`、`reasoning`、`reasoning_text` 之一时为该字段 | 不写 |
-| `compat.requiresReasoningContentForToolCalls` | 同上条件时为 `true` | 不写 |
+| omp 字段                                      | 来源                                                                                                                                    | 未知时                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `id`                                          | `id`                                                                                                                                    | —                                                        |
+| `name`                                        | `name`                                                                                                                                  | 不写（omp 用 id）                                        |
+| `reasoning`                                   | `reasoning`                                                                                                                             | 不写（omp 从内置目录中同 id 的模型推断，没有则为 false） |
+| `input`                                       | `input` 中的 `text`、`image`（不支持 `pdf`）                                                                                            | 不写（同上，没有则仅 text）                              |
+| `contextWindow`                               | `contextWindow`                                                                                                                         | 不写（同上，没有则 128000）                              |
+| `maxTokens`                                   | `maxOutput`                                                                                                                             | 不写（同上，没有则 16384）                               |
+| `supportsTools`                               | `toolCall`                                                                                                                              | 不写                                                     |
+| `compat.reasoningContentField`                | `openai-completions`、`reasoning` 为 `true` 且 `interleaved.field` 是 `reasoning_content`、`reasoning`、`reasoning_text` 之一时为该字段 | 不写                                                     |
+| `compat.requiresReasoningContentForToolCalls` | 同上条件时为 `true`                                                                                                                     | 不写                                                     |
 
 - `cost` 不写（不保存价格），omp 从内置目录中同 id 的模型取价格，没有则为 0。
 - **推理等级（`thinking`）不写**：omp 的 compat 引擎会按模型 id 识别模型家族、按协议和地址推导档位和请求格式（`compat/resolve.ts` 的 `resolveThinkingPolicy`），比由 models.dev 的 `reasoning_options` 推导更准确；写了 `thinking` 反而要选定 `mode`（`effort`、`anthropic-adaptive` 等），选错会发错格式。用户手写的 `thinking` 保留。
@@ -104,13 +104,13 @@ omp 解析 `apiKey` 的规则（`resolveConfigValue`）：以 `!` 开头时当�
 
 「从 Harness 导入」读取 `models.yml` 中不属于 ohmyswitch、key 不是内置供应商 id 的条目，多个 profile 中同一个 key 以第一个文件（默认 profile）为准。
 
-| ohmyswitch 字段 | 来源 | 不能导入的情况 |
-|---|---|---|
-| 名称 | key（omp 的供应商没有名称） | — |
-| 端点 | 按「供应商字段」中的表由 `api` 反查 | 没有 `api`，或不在表中 |
-| Base URL | `baseUrl` 去掉表中该端点的版本路径 | 不以这个路径结尾，或 ohmyswitch 写回时会不同 |
-| API Key | `apiKey`（原样） | 没有；以 `!` 开头（命令，不执行）；全大写的环境变量名形式（视为引用环境变量，不读取，以免接管后把 Key 明文写回） |
-| 模型 | `models` 的 `id`、`name`、`contextWindow`、`maxTokens`、`reasoning`、`input`、`supportsTools`，`compat.reasoningContentField` 记为 `interleaved.field`；无效的字段不导入 | — |
+| ohmyswitch 字段 | 来源                                                                                                                                                                     | 不能导入的情况                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| 名称            | key（omp 的供应商没有名称）                                                                                                                                              | —                                                                                                                |
+| 端点            | 按「供应商字段」中的表由 `api` 反查                                                                                                                                      | 没有 `api`，或不在表中                                                                                           |
+| Base URL        | `baseUrl` 去掉表中该端点的版本路径                                                                                                                                       | 不以这个路径结尾，或 ohmyswitch 写回时会不同                                                                     |
+| API Key         | `apiKey`（原样）                                                                                                                                                         | 没有；以 `!` 开头（命令，不执行）；全大写的环境变量名形式（视为引用环境变量，不读取，以免接管后把 Key 明文写回） |
+| 模型            | `models` 的 `id`、`name`、`contextWindow`、`maxTokens`、`reasoning`、`input`、`supportsTools`，`compat.reasoningContentField` 记为 `interleaved.field`；无效的字段不导入 | —                                                                                                                |
 
 - 设置了 `transport`（经 auth-gateway 转发）或 `auth` 为 `oauth`、`none` 的条目不能导入。
 - `auth` 没有写的 `anthropic-messages` 条目可以导入，但接管后会写成 `auth: apiKey`，请求从 Claude Code 的 OAuth 方式变为标准方式。
