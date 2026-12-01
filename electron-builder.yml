@@ -18,12 +18,9 @@ mac:
   target:
     - target: dmg
       arch: [arm64]
-  # Ad-hoc signed, not notarized: Apple Silicon refuses to run unsigned code, and there is no Developer ID yet.
-  # Hardened runtime would reject the Electron frameworks, which carry another team's signature.
-  identity: '-'
-  hardenedRuntime: false
+  hardenedRuntime: true
 dmg:
-  # No auto-update, which an ad-hoc signature could not pass on macOS anyway.
+  # Auto-update is not enabled.
   writeUpdateInfo: false
 win:
   icon: build/icon.ico
